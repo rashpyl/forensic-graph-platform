@@ -15,6 +15,7 @@ public sealed class Person
     public const int PhysicalDescriptionMaxLength = 2000;
     public const int CitizenshipMaxLength = 60;
     public const int PassportMaxLength = 40;
+    public const int MaxPassports = 10;
 
     public Guid Id { get; private set; }
     public string FirstName { get; private set; } = string.Empty;
@@ -56,7 +57,7 @@ public sealed class Person
                 ? null
                 : physicalDescription.Trim(),
             Citizenships = NormalizeStringList(citizenships, CitizenshipMaxLength, nameof(citizenships)),
-            PassportNumbers = NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers)),
+            PassportNumbers = NormalizePassports(passportNumbers),
             Phones = NormalizePhones(phones),
             CreatedAt = createdUtc,
             UpdatedAt = createdUtc,
@@ -82,7 +83,7 @@ public sealed class Person
             ? null
             : physicalDescription.Trim();
         Citizenships = NormalizeStringList(citizenships, CitizenshipMaxLength, nameof(citizenships));
-        PassportNumbers = NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers));
+        PassportNumbers = NormalizePassports(passportNumbers);
         Phones = NormalizePhones(phones);
         UpdatedAt = EnsureUtc(nowUtc, nameof(nowUtc));
     }
@@ -136,15 +137,24 @@ public sealed class Person
         }
     }
 
-    private static List<string> NormalizePhones(IEnumerable<string>? phones)
+    private static List<string> NormalizePassports(IEnumerable<string>? passportNumbers) =>
+        GuardCount(
+            NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers)),
+            MaxPassports, "passport numbers", nameof(passportNumbers));
+
+    private static List<string> NormalizePhones(IEnumerable<string>? phones) =>
+        GuardCount(
+            NormalizeStringList(phones, PhoneMaxLength, nameof(phones)),
+            MaxPhones, "phone numbers", nameof(phones));
+
+    private static List<string> GuardCount(List<string> values, int maxCount, string what, string paramName)
     {
-        var result = NormalizeStringList(phones, PhoneMaxLength, nameof(phones));
-        if (result.Count > MaxPhones)
+        if (values.Count > maxCount)
         {
-            throw new ArgumentException($"A person can have at most {MaxPhones} phone numbers.", nameof(phones));
+            throw new ArgumentException($"A person can have at most {maxCount} {what}.", paramName);
         }
 
-        return result;
+        return values;
     }
 
     private static void GuardPhysicalDescription(string? description)

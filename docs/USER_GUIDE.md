@@ -167,7 +167,8 @@ Click **👤 New Person**.
 |                      | to commit; **Backspace** in the empty field removes the  |
 |                      | last chip; the **×** on a chip removes just that one.    |
 | Passport numbers     | Same chip mechanics as citizenships; a pasted list       |
-|                      | like `A123, B456` is split into separate chips.          |
+|                      | like `A123, B456` is split into separate chips. Max 10   |
+|                      | numbers, 40 characters each.                             |
 | Phone numbers        | Same chip mechanics as passport numbers. Max 10 numbers, |
 |                      | 40 characters each.                                      |
 | Physical description | Optional multi-line notes. Max 2000 characters.          |

@@ -42,4 +42,13 @@ public class PersonTests
         Assert.Throws<ArgumentException>(() =>
             Person.Create(Guid.NewGuid(), "Anna", "Novak", null, null, phones, null, NowUtc));
     }
+
+    [Fact]
+    public void Too_many_passport_numbers_are_rejected()
+    {
+        var passports = Enumerable.Range(0, Person.MaxPassports + 1).Select(i => $"P{i:D3}");
+
+        Assert.Throws<ArgumentException>(() =>
+            Person.Create(Guid.NewGuid(), "Anna", "Novak", null, passports, null, null, NowUtc));
+    }
 }

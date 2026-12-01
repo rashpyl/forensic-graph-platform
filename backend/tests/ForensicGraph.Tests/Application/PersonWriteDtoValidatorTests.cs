@@ -62,6 +62,14 @@ public class PersonWriteDtoValidatorTests
     }
 
     [Fact]
+    public void Too_many_passport_numbers_fail()
+    {
+        var passports = Enumerable.Range(0, Person.MaxPassports + 1).Select(i => $"P{i:D3}").ToArray();
+        var result = new PersonWriteDtoValidator().TestValidate(Valid() with { PassportNumbers = passports });
+        result.ShouldHaveValidationErrorFor(x => x.PassportNumbers);
+    }
+
+    [Fact]
     public void Physical_description_over_limit_fails()
     {
         var result = new PersonWriteDtoValidator().TestValidate(

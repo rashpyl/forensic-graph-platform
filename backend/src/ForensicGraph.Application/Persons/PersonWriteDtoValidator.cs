@@ -34,6 +34,10 @@ public sealed class PersonWriteDtoValidator : AbstractValidator<PersonWriteDto>
             .MaximumLength(Person.CitizenshipMaxLength)
             .WithMessage($"Each citizenship must be at most {Person.CitizenshipMaxLength} characters.");
 
+        RuleFor(x => x.PassportNumbers)
+            .Must(passports => passports.Count <= Person.MaxPassports)
+            .WithMessage($"A person can have at most {Person.MaxPassports} passport numbers.");
+
         RuleForEach(x => x.PassportNumbers)
             .NotEmpty()
             .WithMessage("Passport number values must not be empty.")
