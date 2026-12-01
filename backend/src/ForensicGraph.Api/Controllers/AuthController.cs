@@ -24,6 +24,8 @@ public sealed class AuthController : ControllerBase
 {
     private const string InvalidCredentials = "Invalid e-mail or password.";
 
+    private static string? s_dummyPasswordHash;
+
     private readonly SignInManager<AppUser> _signIn;
     private readonly UserManager<AppUser> _users;
     private readonly IUserAdministrationService _userAdmin;
@@ -62,10 +64,9 @@ public sealed class AuthController : ControllerBase
 
     /// <summary>
     /// Signs in with e-mail and password and sets the session cookie.
-    /// The error message is the same for an unknown e-mail, a wrong password and
-    /// a locked account. The response time still differs: an unknown e-mail is
-    /// rejected without hashing a password, so timing can reveal whether an
-    /// account exists.
+    /// The answer is the same for an unknown e-mail, a wrong password and a
+    /// locked account, and every case hashes the password once, so neither the
+    /// message nor the response time reveals whether an account exists.
     /// </summary>
     [HttpPost("login")]
     [AllowAnonymous]
@@ -80,7 +81,16 @@ public sealed class AuthController : ControllerBase
         var user = await _users.FindByEmailAsync(body.Email.Trim());
         if (user is null)
         {
+            SpendPasswordCheckTime(body.Password);
             _logger.LogWarning("Failed login for unknown account.");
+            return Unauthorized(Problem401());
+        }
+
+        // Identity rejects locked (or deactivated) accounts before checking the password.
+        if (await _users.IsLockedOutAsync(user) || !await _signIn.CanSignInAsync(user))
+        {
+            SpendPasswordCheckTime(body.Password);
+            _logger.LogWarning("Rejected login for locked or disallowed user {UserId}.", user.Id);
             return Unauthorized(Problem401());
         }
 
@@ -135,6 +145,17 @@ public sealed class AuthController : ControllerBase
         }
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Verifies the password against a throw-away hash, so a request rejected
+    /// without a real password check takes as long as one with a wrong password.
+    /// </summary>
+    private void SpendPasswordCheckTime(string password)
+    {
+        var dummyUser = new AppUser();
+        s_dummyPasswordHash ??= _users.PasswordHasher.HashPassword(dummyUser, Guid.NewGuid().ToString());
+        _users.PasswordHasher.VerifyHashedPassword(dummyUser, s_dummyPasswordHash, password);
     }
 
     private Guid RequireUserId() =>

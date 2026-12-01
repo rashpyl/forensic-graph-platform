@@ -146,8 +146,9 @@ hostnames and get confusing preflight failures. Credentials are allowed
   hashes, minimum 12 characters. Lockout for 15 minutes after 5 failed
   attempts, plus at most 5 login attempts per minute per IP. An unknown
   e-mail, a wrong password and a locked account return the same error.
-  Known gap: an unknown e-mail is answered faster because no password hash
-  is computed, so the response time can still reveal whether an account
+  Identity skips the password check for unknown and locked accounts, so
+  `AuthController.Login` verifies the password against a throw-away hash in
+  those cases; the response time then does not reveal whether an account
   exists.
 - **Passwords:** an Admin sets the initial password and can reset it; users
   then change their own via *Change password* in the user menu
