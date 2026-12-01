@@ -2,15 +2,15 @@
 
 ## Název práce
 
-Návrh a implementace grafové analytické aplikace pro vizualizaci, predikci a ukladání kriminalistických událostí.
+Návrh a implementace grafové analytické aplikace pro vizualizaci, predikci a ukládání kriminalistických událostí
 
 ---
 
 ## 1. Úvod a motivace
 
-Kriminalistická analýza pracuje s rozsáhlými a silně propojenými daty – událostmi, osobami, lokalitami, důkazy a jejich vzájemnými vztahy. Relační databázové systémy nejsou vždy optimální pro reprezentaci komplexních vztahových struktur.
+Kriminalistická analýza pracuje s rozsáhlými a silně propojenými daty – událostmi, osobami, lokalitami, důkazy a jejich vzájemnými vztahy. Pro analytika často nejsou podstatné jednotlivé záznamy, ale vazby mezi nimi: tatáž osoba ve více případech, několik událostí na stejném místě nebo nepřímé spojení dvou osob přes společné známé.
 
-Grafový přístup umožňuje přirozenou reprezentaci vazeb mezi entitami a efektivní provádění vztahových dotazů. Tato práce se zaměřuje na návrh a implementaci prototypu systému, který modeluje grafovou strukturu kriminalistických dat nad relační databází (PostgreSQL) – při daném rozsahu dat zvolené řešení umožňuje provádět potřebné vztahové a analytické dotazy při nižší architektonické složitosti.
+Grafový přístup umožňuje takové vazby přirozeně reprezentovat a dotazovat se na ně. Tato práce se zaměřuje na návrh a implementaci prototypu systému, který nad kriminalistickými daty používá grafový datový model. Model je uložen v relační databázi PostgreSQL a grafové dotazy (okolí uzlu, cesty mezi entitami) jsou realizovány rekurzivními dotazy SQL. Při očekávaném rozsahu dat toto řešení umožňuje provádět potřebné vztahové a analytické dotazy při nižší architektonické složitosti. Součástí práce je zdůvodnění této volby oproti specializované grafové databázi.
 
 ---
 
@@ -19,10 +19,12 @@ Grafový přístup umožňuje přirozenou reprezentaci vazeb mezi entitami a efe
 Hlavní cíle práce:
 
 - Navrhnout grafový datový model kriminalistických událostí
-- Implementovat webovou aplikaci pro správu a vizualizaci těchto dat
-- Realizovat analytický modul nad grafovou strukturou umožňující výpočet grafových metrik (např. degree centrality), vyhledávání cest mezi entitami, analýzu propojenosti a agregované statistické dotazy nad kriminalistickými daty.
-- Implementovat a experimentálně vyhodnotit metodu predikce vazeb (link prediction)
-- Formou rozhovorů a dotazníkového šetření s potenciálními uživateli (policisty/analytiky) ověřit užitečnost aplikace jako celku i jednotlivých funkcí a zapracovat jejich připomínky a požadavky do návrhu systému
+- Navrhnout grafový datový model kriminalistických událostí
+- Implementovat webovou aplikaci pro správu a vizualizaci těchto dat, určenou pro více uživatelů s rozdílnými oprávněními
+- Realizovat analytický modul nad grafovou strukturou umožňující výpočet grafových metrik (např. degree centrality), vyhledávání cest mezi entitami, analýzu propojenosti a agregované statistické dotazy nad kriminalistickými daty
+- Implementovat a experimentálně vyhodnotit metody predikce vazeb (link prediction)
+- Zajistit ochranu citlivých dat a dohledatelnost změn
+- Formou rozhovorů a dotazníkového šetření s potenciálními uživateli (policisty/analytiky) ověřit užitečnost aplikace jako celku i jednotlivých funkcí a zapracovat jejich připомínky do návrhu systému
 - Diskutovat etické aspekty prediktivní kriminalistiky
 
 Výstupem bude funkční prototyp systému a experimentální vyhodnocení navržených metod.
@@ -37,7 +39,7 @@ Systém umožňuje:
 
 - Evidenci kriminalistických událostí s atributy: název, popis, adresa, čas spáchání, závažnost (na škále 1–5) a GPS souřadnice
 - Vytváření, editaci a mazání těchto událostí
-- Evidenci osob s atributy: jméno a příjmení, telefonní kontakt, fyzický popis, seznam občanství a seznam čísel dokladů (pas apod.)
+- Evidenci osob s atributy: jméno a příjmení, seznam telefonních čísel, fyzický popis, seznam občanství a seznam čísel dokladů (pas apod.)
 - Vytváření, editaci a mazání osob a jejich vyhledávání podle jména (autocomplete)
 - Přiřazení osoby ke konkrétní události s určením její role (oběť, podezřelý, svědek, pachatel, oznamovatel, policista) a odebrání tohoto přiřazení
 - Vzájemné propojení událostí (např. souvislost, návaznost) s volitelnou textovou poznámkou k danému vztahu a jeho zrušení
@@ -64,13 +66,13 @@ Systém umožňuje:
 
 ### 3.3 Vztahová (grafová) vizualizace
 
-Po výběru konkrétní události systém umožňuje:
+Po výběru konkrétní události nebo osoby systém umožňuje:
 
 - Zobrazit seznam osob přiřazených k dané události včetně jejich role
-- Zobrazit seznam událostí propojených s danou událostí včetně poznámky k vztahu a tato propojení spravovat (přidávat/odebírat)
-- Zobrazit vztahy dané události a jejích přímo souvisejících entit (osob a propojených událostí) formou interaktivního grafu (uzly a hrany)
+- Zobrazit seznam událostí propojených s danou událostí včetně poznámky ke vztahu a tato propojení spravovat (přidávat/odebírat)
+- Zobrazit vztahy vybrané entity a jejích přímo souvisejících entit (osob, událostí, lokalit) formou interaktivního grafu (uzly a hrany)
 - Interaktivně rozšiřovat zobrazený graf o další úroveň vztahů (např. rozkliknutím sousedního uzlu)
-- Zvýraznit v grafu entity s predikovaným vztahem na základě ML modulu (viz kapitola 6)
+- Zobrazit predikované vazby (viz kapitola 6) vizuálně odlišeně od vazeb zaznamenaných, včetně jejich skóre a zdůvodnění
 
 ---
 
@@ -94,18 +96,29 @@ Konkrétní rozsah a prioritizace jednotlivých přehledů bude upřesněna na z
 Nad vybudovaným grafovým modelem systém umožňuje:
 
 - Zobrazit odhadovanou pravděpodobnost dosud neevidovaného vztahu mezi dvěma entitami (link prediction)
-- Zobrazit odhad pravděpodobnosti budoucí kriminální události na základě struktury a vývoje sítě
+- Navrhnout možné souvislosti mezi událostmi (volitelně, viz kapitola 6)
 - Prezentovat tyto predikce jako doplňkovou informaci v rámci grafové vizualizace a detailu entity, nikoli jako automatické rozhodnutí (viz etické aspekty, kapitola 9)
+
+---
+
+### 3.6 Uživatelé a oprávnění
+
+Systém musí umožňovat:
+
+- Přihlášení uživatelů
+- Přidělení rolí s rozdílnými oprávněními (administrátor, analytik, čtenář)
+- Správu uživatelských účtů administrátorem
+- Souběžnou práci více uživatelů bez nechtěného přepsání cizích změn
 
 ---
 
 ## 4. Datový model
 
-Systém bude založen na Postgres databázi.
+Grafový datový model bude uložen v relační databázi PostgreSQL. Uzly i vztahy budou reprezentovány tabulkami, grafové dotazy rekurzivními dotazy SQL.
 
 ### 4.1 Typy uzlů
 
-- CrimeEvent – nese i atributy polohy (adresa, GPS souřadnice); samostatný uzel typu Location se nezavádí
+- CrimeEvent – nese i atributy polohy (adresa, GPS souřadnice)
 
 - Person
 
@@ -113,11 +126,11 @@ Systém bude založen na Postgres databázi.
 
 - PERSON_INVOLVED_IN_EVENT
 - EVENT_RELATED_TO_EVENT
-- PERSON_ASSOCIATED_WITH_PERSON (plánováno – vztah mezi dvěma osobami, využívaný zejména predikční vrstvou pro odhad skrytých sociálních vazeb)
+- PERSON_ASSOCIATED_WITH_PERSON
 
 Každý uzel a vztah bude mít definované atributy (časová značka, role, typ, váha vztahu apod.).
 
-Součástí práce bude zdůvodnění zvoleného grafového modelu a stručné porovnání s relační reprezentací.
+Součástí práce bude zdůvodnění zvoleného grafového modelu a porovnání uložení grafu v relační databázi se specializovanou grafovou databází.
 
 ---
 
@@ -126,7 +139,7 @@ Součástí práce bude zdůvodnění zvoleného grafového modelu a stručné p
 Systém bude navržen jako webová aplikace:
 
 - **Backend** – REST API
-- **Datová vrstva** – Postgres databáze
+- **Datová vrstva** – databáze PostgreSQL
 - **Frontend** – webové rozhraní (mapa + graf)
 - **ML modul** – samostatná část pro trénování a vyhodnocení modelů
 
@@ -136,9 +149,9 @@ Architektura bude dokumentována pomocí diagramů.
 
 ## 6. ML komponenta
 
-V práci bude implementována úloha **predikce vazeb v grafu (link prediction)**.
+V práci bude implementována úloha **predikce vazeb v grafu (link prediction)**: odhad pravděpodobnosti, že mezi dvěma uzly existuje vazba, která dosud není v datech zaznamenána. Výsledky slouží analytikovi jako podnět k prověření, nikoli jako zjištěný fakt.
 
-Cílem je předpovědět pravděpodobnost vzniku nové vazby mezi dvěma uzly.
+Primární úlohou je predikce skrytých vazeb mezi osobami. Volitelně bude stejný přístup použit pro vyhledávání souvisejících událostí (např. události hlášené odděleně, ale pravděpodobně způsobené stejnými aktéry).
 
 ### Implementované metody:
 
@@ -160,7 +173,7 @@ Cílem je předpovědět pravděpodobnost vzniku nové vazby mezi dvěma uzly.
 
 Experimentální část bude zahrnovat:
 
-- Popis datasetu
+- Popis datasetu (veřejně dostupná síť kriminálních vazeb a syntetická data se strukturou odpovídající reálným sítím)
 - Rozdělení dat na trénovací a testovací část
 - Srovnání metod
 - Interpretaci výsledků
@@ -182,11 +195,25 @@ Za účelem ověření praktické užitečnosti aplikace proběhne kvalitativní
 - Přehledné uživatelské rozhraní
 - Reprodukovatelnost experimentů
 - Dokumentovaný zdrojový kód
-- Zajištění bezpečnosti citlivých dat a odolnosti vůči útokům – zejména při zápisu nových dat či úpravě stávajících záznamů a při komunikaci mezi jednotlivými komponentami systému
+- Automatizované testy
+- Bezpečnost citlivých dat a odolnost vůči útokům (viz kapitola 9)
 
 ---
 
-## 9. Etické aspekty
+## 9. Bezpečnost
+
+Systém musí zajistit bezpečnost citlivých dat a odolnost vůči běžným útokům, zejména:
+
+- Autentizaci uživatelů a autorizaci každého požadavku podle role
+- Ochranu přihlášení proti hádání hesel
+- Ochranu komunikace mezi webovým rozhraním a serverem (HTTPS, ochrana proti CSRF a XSS)
+- Validaci vstupních dat při vytváření a změně záznamů
+- Omezení zobrazení citlivých osobních údajů podle role
+- Záznam všech změn dat (kdo, kdy, co změnil) v auditním logu, který nelze zpětně upravit
+
+---
+
+## 10. Etické aspekty
 
 Práce bude obsahovat diskusi:
 
@@ -196,7 +223,7 @@ Práce bude obsahovat diskusi:
 
 ---
 
-## 10. Očekávaný výstup
+## 11. Očekávaný výstup
 
 - Funkční prototyp aplikace
 - Implementovaný a vyhodnocený model predikce vazeb

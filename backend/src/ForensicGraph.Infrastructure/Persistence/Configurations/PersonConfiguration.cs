@@ -16,6 +16,9 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
             .HasColumnType("uuid")
             .ValueGeneratedNever();
 
+        // Maps to the PostgreSQL system column xmin (no physical column is added).
+        builder.Property(p => p.Version).IsRowVersion();
+
         builder.Property(p => p.FirstName)
             .HasColumnName("first_name")
             .HasColumnType("text")
@@ -25,10 +28,6 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
             .HasColumnName("last_name")
             .HasColumnType("text")
             .IsRequired();
-
-        builder.Property(p => p.Phone)
-            .HasColumnName("phone")
-            .HasColumnType("text");
 
         builder.Property(p => p.PhysicalDescription)
             .HasColumnName("physical_description")
@@ -41,6 +40,11 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
 
         builder.Property(p => p.PassportNumbers)
             .HasColumnName("passport_numbers")
+            .HasColumnType("text[]")
+            .IsRequired();
+
+        builder.Property(p => p.Phones)
+            .HasColumnName("phones")
             .HasColumnType("text[]")
             .IsRequired();
 
