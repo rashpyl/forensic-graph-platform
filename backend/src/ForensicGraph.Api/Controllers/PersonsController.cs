@@ -12,6 +12,8 @@ namespace ForensicGraph.Api.Controllers;
 /// HTTP surface for the <see cref="Person"/> aggregate.
 /// The list endpoint doubles as the autocomplete backend for the map UI:
 /// pass <c>?q=</c> to substring-match against the concatenated full name.
+/// Associations between persons are a sub-resource: <c>/api/persons/{id}/associations</c>,
+/// where an existing association is addressed by the other person's id.
 /// </summary>
 [ApiController]
 [Route("api/persons")]
@@ -19,10 +21,12 @@ namespace ForensicGraph.Api.Controllers;
 public sealed class PersonsController : ControllerBase
 {
     private readonly PersonService _service;
+    private readonly PersonAssociationService _associations;
 
-    public PersonsController(PersonService service)
+    public PersonsController(PersonService service, PersonAssociationService associations)
     {
         _service = service;
+        _associations = associations;
     }
 
     /// <summary>Returns a paged list of persons, optionally filtered by autocomplete query.</summary>
@@ -71,7 +75,7 @@ public sealed class PersonsController : ControllerBase
         return _service.UpdateAsync(id, body, cancellationToken);
     }
 
-    /// <summary>Deletes a person. Their assignments to events are removed by cascade.</summary>
+    /// <summary>Deletes a person. Their assignments to events and associations are removed by cascade.</summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.CanEdit)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -79,6 +83,62 @@ public sealed class PersonsController : ControllerBase
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await _service.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Returns the associations of a person, strongest first.</summary>
+    [HttpGet("{id:guid}/associations", Name = "ListPersonAssociations")]
+    [ProducesResponseType(typeof(IReadOnlyList<PersonAssociationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<PersonAssociationDto>> ListAssociations(Guid id, CancellationToken cancellationToken)
+    {
+        return _associations.ListAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Associates this person with <c>otherPersonId</c>. The association is undirected:
+    /// it also appears in the other person's list. Self-associations and an already
+    /// associated pair (in either order) are rejected with 409 Conflict.
+    /// </summary>
+    [HttpPost("{id:guid}/associations")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(typeof(PersonAssociationDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PersonAssociationDto>> CreateAssociation(
+        Guid id,
+        [FromBody] PersonAssociationWriteDto body,
+        CancellationToken cancellationToken)
+    {
+        var created = await _associations.CreateAsync(id, body, cancellationToken);
+        return CreatedAtRoute("ListPersonAssociations", new { id }, created);
+    }
+
+    /// <summary>Changes the type, confidence and note of an association. The pair itself cannot be changed.</summary>
+    [HttpPut("{id:guid}/associations/{otherId:guid}")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(typeof(PersonAssociationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<PersonAssociationDto> UpdateAssociation(
+        Guid id,
+        Guid otherId,
+        [FromBody] PersonAssociationWriteDto body,
+        CancellationToken cancellationToken)
+    {
+        return _associations.UpdateAsync(id, otherId, body, cancellationToken);
+    }
+
+    /// <summary>Removes the association between this person and <paramref name="otherId"/>.</summary>
+    [HttpDelete("{id:guid}/associations/{otherId:guid}")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteAssociation(Guid id, Guid otherId, CancellationToken cancellationToken)
+    {
+        await _associations.DeleteAsync(id, otherId, cancellationToken);
         return NoContent();
     }
 }

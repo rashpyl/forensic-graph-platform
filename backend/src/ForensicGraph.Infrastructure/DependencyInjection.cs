@@ -44,6 +44,7 @@ public static class DependencyInjection
 
         services.AddScoped<ICrimeEventRepository, CrimeEventRepository>();
         services.AddScoped<IPersonRepository, PersonRepository>();
+        services.AddScoped<IPersonAssociationRepository, PersonAssociationRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
 
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
@@ -51,6 +52,7 @@ public static class DependencyInjection
 
         services.AddScoped<CrimeEventService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<PersonAssociationService>();
 
         return services;
     }
