@@ -28,7 +28,7 @@ public sealed class CrimeEventsController : ControllerBase
         _service = service;
     }
 
-    /// <summary>Returns a paged list of crime events filtered by date range and severity.</summary>
+    /// <summary>Returns a paged list of crime events filtered by date range, severity and event type.</summary>
     [HttpGet(Name = "ListCrimeEvents")]
     [ProducesResponseType(typeof(PagedResult<CrimeEventDto>), StatusCodes.Status200OK)]
     public Task<PagedResult<CrimeEventDto>> List(
