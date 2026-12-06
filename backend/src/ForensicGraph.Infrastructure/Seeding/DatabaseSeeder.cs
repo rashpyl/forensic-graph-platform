@@ -1,4 +1,5 @@
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using ForensicGraph.Domain.Persons;
 using ForensicGraph.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +11,10 @@ namespace ForensicGraph.Infrastructure.Seeding;
 /// <summary>
 /// Dev-only demo seeder. Populates the database with ~30 crime events across
 /// four European cities (Prague, Kyiv, Lviv, Berlin), ~50 persons, plausible
-/// person↔event role assignments, and a handful of manually-drawn event links
-/// so the map UI has something interesting to render out of the box.
+/// person↔event role assignments, a handful of manually-drawn event links and
+/// person↔person associations, so the map UI has something interesting to render
+/// out of the box. Some events are placed a few metres from earlier ones, so the
+/// 50 m rule groups them into shared locations.
 ///
 /// Idempotent by early-exit: if any <c>CrimeEvent</c> already exists we skip.
 /// Uses a fixed <see cref="Random"/> seed so consecutive runs on a fresh DB
@@ -45,6 +48,8 @@ public static class DatabaseSeeder
         await db.Persons.AddRangeAsync(persons, cancellationToken);
 
         var events = BuildEvents(rng, nowUtc);
+        var locations = AssignLocations(events, nowUtc);
+        await db.Locations.AddRangeAsync(locations, cancellationToken);
         await db.CrimeEvents.AddRangeAsync(events, cancellationToken);
 
         var assignments = BuildAssignments(rng, events, persons, nowUtc);
@@ -53,11 +58,15 @@ public static class DatabaseSeeder
         var links = BuildLinks(rng, events, nowUtc);
         await db.EventLinks.AddRangeAsync(links, cancellationToken);
 
+        var associations = BuildAssociations(rng, persons, nowUtc);
+        await db.PersonAssociations.AddRangeAsync(associations, cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
-            "Seeded {Persons} persons, {Events} events, {Assignments} assignments, {Links} links.",
-            persons.Count, events.Count, assignments.Count, links.Count);
+            "Seeded {Persons} persons, {Events} events at {Locations} locations, {Assignments} assignments, "
+            + "{Links} links, {Associations} associations.",
+            persons.Count, events.Count, locations.Count, assignments.Count, links.Count, associations.Count);
     }
 
     private static List<Person> BuildPersons(Random rng, DateTime nowUtc)
@@ -96,9 +105,9 @@ public static class DatabaseSeeder
             var passports = rng.NextDouble() < 0.6
                 ? new[] { $"P{rng.Next(1_000_000, 9_999_999)}" }
                 : Array.Empty<string>();
-            var phone = rng.NextDouble() < 0.7
-                ? $"+420 {rng.Next(600, 800)} {rng.Next(100, 999)} {rng.Next(100, 999)}"
-                : null;
+            var phones = rng.NextDouble() < 0.7
+                ? new[] { $"+420 {rng.Next(600, 800)} {rng.Next(100, 999)} {rng.Next(100, 999)}" }
+                : Array.Empty<string>();
             var physical = rng.NextDouble() < 0.5
                 ? $"Approx. {160 + rng.Next(0, 40)} cm, {50 + rng.Next(0, 50)} kg."
                 : null;
@@ -109,7 +118,7 @@ public static class DatabaseSeeder
                 lastName: last,
                 citizenships: citizenships,
                 passportNumbers: passports,
-                phone: phone,
+                phones: phones,
                 physicalDescription: physical,
                 nowUtc: nowUtc));
         }
@@ -125,24 +134,25 @@ public static class DatabaseSeeder
             ("Lviv",   49.8397, 24.0297, 0.05, "Ukraine"),
             ("Berlin", 52.5200, 13.4050, 0.08, "Germany"),
         };
-        string[] titlePool =
+        (string Title, EventType Type)[] titlePool =
         {
-            "Reported burglary at residential address",
-            "Assault outside night club",
-            "Stolen vehicle recovered",
-            "Suspicious package on public transport",
-            "Fraud investigation opened",
-            "Vandalism reported at storefront",
-            "Missing person case",
-            "Robbery at convenience store",
-            "Drug possession arrest",
-            "Domestic disturbance call",
-            "Pickpocketing incident on tram",
-            "Illegal graffiti at public monument",
-            "Bar fight — multiple injuries",
-            "Bicycle theft from station rack",
-            "Cyber-fraud victim complaint",
-            "Illegal parking dispute escalated",
+            ("Reported burglary at residential address", EventType.Burglary),
+            ("Assault outside night club", EventType.Assault),
+            ("Stolen vehicle recovered", EventType.Theft),
+            ("Suspicious package on public transport", EventType.Other),
+            ("Fraud investigation opened", EventType.Fraud),
+            ("Vandalism reported at storefront", EventType.Vandalism),
+            ("Missing person case", EventType.Other),
+            ("Robbery at convenience store", EventType.Robbery),
+            ("Drug possession arrest", EventType.DrugOffense),
+            ("Domestic disturbance call", EventType.PublicDisorder),
+            ("Pickpocketing incident on tram", EventType.Theft),
+            ("Illegal graffiti at public monument", EventType.Vandalism),
+            ("Bar fight — multiple injuries", EventType.Assault),
+            ("Bicycle theft from station rack", EventType.Theft),
+            ("Cyber-fraud victim complaint", EventType.Fraud),
+            ("Illegal parking dispute escalated", EventType.PublicDisorder),
+            ("Body found in apartment — homicide suspected", EventType.Homicide),
         };
         string[] descPool =
         {
@@ -163,7 +173,16 @@ public static class DatabaseSeeder
             var city = cities[i % cities.Length];
             var lat = city.Lat + (rng.NextDouble() - 0.5) * city.Radius;
             var lng = city.Lng + (rng.NextDouble() - 0.5) * city.Radius;
-            var title = titlePool[rng.Next(titlePool.Length)];
+
+            // A repeat incident: within ~25 m of an earlier event in the same city.
+            if (i >= cities.Length && rng.NextDouble() < 0.35)
+            {
+                var earlier = list[i - cities.Length * (1 + rng.Next(i / cities.Length))];
+                lat = earlier.Latitude!.Value + (rng.NextDouble() - 0.5) * 0.0004;
+                lng = earlier.Longitude!.Value + (rng.NextDouble() - 0.5) * 0.0004;
+            }
+
+            var (title, eventType) = titlePool[rng.Next(titlePool.Length)];
             var description = descPool[rng.Next(descPool.Length)];
             var address = $"{rng.Next(1, 200)} Main St, {city.City}, {city.Country}";
             var occurredAt = nowUtc.AddDays(-rng.Next(1, 365)).AddHours(-rng.Next(0, 24));
@@ -172,6 +191,7 @@ public static class DatabaseSeeder
             list.Add(CrimeEvent.Create(
                 id: Guid.NewGuid(),
                 title: title,
+                eventType: eventType,
                 description: description,
                 address: address,
                 occurredAt: occurredAt,
@@ -181,6 +201,26 @@ public static class DatabaseSeeder
                 nowUtc: nowUtc));
         }
         return list;
+    }
+
+    /// <summary>The 50 m rule of <c>CrimeEventService</c>, applied in memory.</summary>
+    private static List<Location> AssignLocations(IReadOnlyList<CrimeEvent> events, DateTime nowUtc)
+    {
+        var locations = new List<Location>();
+        foreach (var ev in events)
+        {
+            var (lat, lng) = (ev.Latitude!.Value, ev.Longitude!.Value);
+            var location = Location.FindNearest(locations, lat, lng);
+            if (location is null)
+            {
+                location = Location.Create(Guid.NewGuid(), lat, lng, ev.Address, nowUtc);
+                locations.Add(location);
+            }
+
+            ev.AttachTo(location);
+        }
+
+        return locations;
     }
 
     private static List<EventPerson> BuildAssignments(
@@ -235,6 +275,35 @@ public static class DatabaseSeeder
                 note: "Investigator suspects a connection between these events.",
                 nowUtc: nowUtc));
         }
+        return list;
+    }
+
+    private static List<PersonAssociation> BuildAssociations(
+        Random rng,
+        IReadOnlyList<Person> persons,
+        DateTime nowUtc)
+    {
+        var types = Enum.GetValues<AssociationType>();
+        var list = new List<PersonAssociation>();
+        var used = new HashSet<(Guid, Guid)>();
+        for (var i = 0; i < 15; i++)
+        {
+            var a = persons[rng.Next(persons.Count)];
+            var b = persons[rng.Next(persons.Count)];
+            if (a.Id == b.Id || !used.Add(PersonAssociation.OrderPair(a.Id, b.Id)))
+            {
+                continue;
+            }
+
+            list.Add(PersonAssociation.Create(
+                a.Id,
+                b.Id,
+                types[rng.Next(types.Length)],
+                confidence: rng.Next(PersonAssociation.MinConfidence, PersonAssociation.MaxConfidence + 1),
+                note: rng.NextDouble() < 0.5 ? "Established from witness statements." : null,
+                nowUtc: nowUtc));
+        }
+
         return list;
     }
 }

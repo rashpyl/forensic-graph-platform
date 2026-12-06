@@ -1,4 +1,5 @@
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -16,9 +17,18 @@ internal sealed class CrimeEventConfiguration : IEntityTypeConfiguration<CrimeEv
             .HasColumnType("uuid")
             .ValueGeneratedNever();
 
+        // Maps to the PostgreSQL system column xmin (no physical column is added).
+        builder.Property(e => e.Version).IsRowVersion();
+
         builder.Property(e => e.Title)
             .HasColumnName("title")
             .HasColumnType("text")
+            .IsRequired();
+
+        builder.Property(e => e.EventType)
+            .HasColumnName("event_type")
+            .HasColumnType("int")
+            .HasConversion<int>()
             .IsRequired();
 
         builder.Property(e => e.Description)
@@ -47,6 +57,10 @@ internal sealed class CrimeEventConfiguration : IEntityTypeConfiguration<CrimeEv
             .HasColumnName("longitude")
             .HasColumnType("double precision");
 
+        builder.Property(e => e.LocationId)
+            .HasColumnName("location_id")
+            .HasColumnType("uuid");
+
         builder.Property(e => e.CreatedAt)
             .HasColumnName("created_at")
             .HasColumnType("timestamptz")
@@ -62,6 +76,16 @@ internal sealed class CrimeEventConfiguration : IEntityTypeConfiguration<CrimeEv
 
         builder.HasIndex(e => e.Severity)
             .HasDatabaseName("ix_crime_events_severity");
+
+        builder.HasIndex(e => e.LocationId)
+            .HasDatabaseName("ix_crime_events_location_id");
+
+        // EVENT_LOCATED_AT. Restrict: a location is removed by the application once its
+        // last event leaves it, never implicitly while events still point at it.
+        builder.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(e => e.LocationId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(e => e.Persons)
             .WithOne()

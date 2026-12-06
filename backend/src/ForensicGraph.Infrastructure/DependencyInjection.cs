@@ -1,6 +1,12 @@
+using ForensicGraph.Application.Auditing;
 using ForensicGraph.Application.CrimeEvents;
+using ForensicGraph.Application.Locations;
 using ForensicGraph.Application.Persons;
+using ForensicGraph.Application.Users;
+using ForensicGraph.Infrastructure.Auditing;
 using ForensicGraph.Infrastructure.CrimeEvents;
+using ForensicGraph.Infrastructure.Identity;
+using ForensicGraph.Infrastructure.Locations;
 using ForensicGraph.Infrastructure.Persistence;
 using ForensicGraph.Infrastructure.Persons;
 using Microsoft.EntityFrameworkCore;
@@ -29,12 +35,19 @@ public static class DependencyInjection
                 "Set it via user-secrets, environment variables, or appsettings.");
         }
 
-        services.AddDbContext<ForensicGraphDbContext>(options =>
-            options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(
-                typeof(ForensicGraphDbContext).Assembly.GetName().Name)));
+        services.AddScoped<AuditSaveChangesInterceptor>();
+        services.AddDbContext<ForensicGraphDbContext>((serviceProvider, options) =>
+            options
+                .UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(
+                    typeof(ForensicGraphDbContext).Assembly.GetName().Name))
+                .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
 
         services.AddScoped<ICrimeEventRepository, CrimeEventRepository>();
         services.AddScoped<IPersonRepository, PersonRepository>();
+        services.AddScoped<ILocationRepository, LocationRepository>();
+
+        services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+        services.AddScoped<IAuditLogReader, AuditLogReader>();
 
         services.AddScoped<CrimeEventService>();
         services.AddScoped<PersonService>();

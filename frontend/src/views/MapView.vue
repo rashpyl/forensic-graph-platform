@@ -11,6 +11,7 @@ import { useEventsStore } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { useUiStore } from '@/stores/ui'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
+import { labelForEventType } from '@/composables/useEventType'
 import type { CrimeEventDto } from '@/types/api'
 import NewEventDialog from '@/components/NewEventDialog.vue'
 import EventDetailPanel from '@/components/EventDetailPanel.vue'
@@ -19,7 +20,7 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
  * Full-viewport Leaflet map. Displays every geolocated crime event as a
  * severity-coloured circle marker inside a marker-cluster group so the
  * viewport stays legible even in dense areas. Hover shows a compact
- * tooltip (title + address + severity); click loads the event detail into
+ * tooltip (title + address + type + severity); click loads the event detail into
  * the side panel via <c>eventsStore.select()</c>.
  *
  * When the user hits "New Event" in the navbar the UI store flips into
@@ -58,7 +59,7 @@ function buildMarker(event: CrimeEventDto & { latitude: number; longitude: numbe
     <div class="marker-tooltip">
       <div class="tt-title">${escapeHtml(event.title)}</div>
       ${event.address ? `<div class="tt-address">${escapeHtml(event.address)}</div>` : ''}
-      <div class="tt-severity">${escapeHtml(labelForSeverity(event.severity))}</div>
+      <div class="tt-severity">${escapeHtml(labelForEventType(event.eventType))} · ${escapeHtml(labelForSeverity(event.severity))}</div>
     </div>
   `
   marker.bindTooltip(tooltipHtml, {

@@ -48,8 +48,10 @@ Api ─────► Application ─────► Domain
 ```
 
 ### 2.1 Domain
-Pure C#. Entities: `Person`, `CrimeEvent`,
-`EventPerson` (join with role), `EventLink`. Value objects for coordinates.
+Pure C#. Entities: `Person`, `CrimeEvent` (with an `EventType`),
+`EventPerson` (join with role), `EventLink`, `Location` (a place shared by
+events, see §3.7) and `PersonAssociation` (person↔person relationship, see §3.8).
+`GeoMath` holds the haversine distance and bounding-box helpers.
 Domain exceptions: `NotFoundException`, `ConflictException`,
 `DomainValidationException`.
 
@@ -100,7 +102,9 @@ Domain exceptions bubble up and `GlobalExceptionHandler` maps them:
   Never accept "naive" datetimes.
 - **Enums** are serialised camelCase strings via
   `JsonStringEnumConverter(CamelCase)`. `EventRole.Victim` becomes
-  `"victim"` on the wire.
+  `"victim"` on the wire, `EventType.DrugOffense` becomes `"drugOffense"`.
+  In the database enums are stored as their integer value, so existing
+  numbers must never change.
 - **Paged results** always use the shape
   `{ items, totalCount, page, pageSize }`. Do *not* invent `total` or
   `count`.
@@ -112,6 +116,9 @@ Domain exceptions bubble up and `GlobalExceptionHandler` maps them:
 2. Bails out early if `crime_events` is non-empty (idempotent).
 3. Uses a fixed random seed (`20260803`) so every developer sees the same
    demo world.
+4. Places about a third of the events a few metres from an earlier one and
+   groups events into locations by the same 50 m rule as the API, so the
+   demo has shared locations. It also adds a few person associations.
 
 ### 3.3 Sub-resource routes
 Composite-key deletions pass the extra key as a query parameter, not a
@@ -138,7 +145,77 @@ dotnet user-secrets set "ConnectionStrings:Postgres" "Host=…"
 `AddForensicGraphCors` allows exactly one origin: `http://localhost:5173`.
 This is deliberate — for MVP we don't need multiple origins and refusing
 `127.0.0.1` catches the class of bugs where developers mix the two
-hostnames and get confusing preflight failures.
+hostnames and get confusing preflight failures. Credentials are allowed
+(`AllowCredentials`) because the session travels in a cookie.
+
+### 3.6 Security
+- **Sign-in:** ASP.NET Core Identity; passwords stored as salted PBKDF2
+  hashes, minimum 12 characters. Lockout for 15 minutes after 5 failed
+  attempts, plus at most 5 login attempts per minute per IP. An unknown
+  e-mail, a wrong password and a locked account return the same error.
+  Identity skips the password check for unknown and locked accounts, so
+  `AuthController.Login` verifies the password against a throw-away hash in
+  those cases; the response time then does not reveal whether an account
+  exists.
+- **Passwords:** an Admin sets the initial password and can reset it; users
+  then change their own via *Change password* in the user menu
+  (`POST /api/auth/change-password`, requires the current password).
+- **Session:** `HttpOnly`, `SameSite=Strict` cookie (`Secure` outside
+  Development), so page scripts cannot read it. Deactivation or a role
+  change reaches open sessions within a minute.
+- **CSRF:** every POST/PUT/PATCH/DELETE must carry an antiforgery token in
+  `X-XSRF-TOKEN`, obtained from `GET /api/auth/csrf`.
+- **Authorization:** login is required by default on every endpoint
+  except `/healthz`, `/api/auth/login` and `/api/auth/csrf`. Writes need
+  Analyst or Admin; user management and the audit log need Admin. The UI
+  hides what a role cannot do, but the API enforces it.
+- **Sensitive fields:** passport numbers and phones are masked for Viewers
+  and in the audit log.
+- **Audit log:** every change to events, persons, assignments, links and
+  accounts is recorded with user, time and old/new values, in the same
+  transaction as the change. A database trigger rejects UPDATE, DELETE
+  and TRUNCATE on the log.
+- **Concurrent edits:** events and persons carry a row version
+  (PostgreSQL `xmin`). Saving over someone else's newer change returns
+  409 Conflict instead of silently overwriting it.
+- **Headers:** `nosniff`, `X-Frame-Options: DENY`, a deny-all CSP for API
+  responses, `no-referrer`; HSTS and HTTPS redirection outside Development.
+
+### 3.7 Locations (`EVENT_LOCATED_AT`)
+Every event with coordinates belongs to a `Location` node
+(`crime_events.location_id`); events without coordinates have none.
+The event keeps its own exact coordinates, the location only groups events
+that happened at the same place.
+
+- **50 m rule** (`CrimeEventService.AttachToLocationAsync`): the event joins
+  the nearest location within `Location.MatchRadiusMeters` (50 m), otherwise
+  a new location is created at the event's coordinates. A location's
+  coordinates never move, so no event is ever further than 50 m from it.
+- **Distance without PostGIS:** `GeoMath.BoundingBox` turns the radius into
+  a latitude/longitude rectangle for an indexed range query
+  (`ix_locations_latitude_longitude`), then `GeoMath.HaversineMeters`
+  measures the few candidates exactly. Near the poles or the ±180° meridian
+  the longitude filter is dropped.
+- **Moving and deleting:** an update re-applies the rule only when the
+  coordinates change. A location is deleted, in the same `SaveChanges`,
+  when its last event moves away or is deleted. The foreign key is
+  `RESTRICT`, so the database refuses to delete a location that still has
+  events.
+- **Existing databases:** migration `EventTypeLocationsAssociations` derives
+  the event type from the title by English and Czech keywords (falling back
+  to `other`) and groups existing events into locations with the same rule,
+  in creation order. Its SQL mirrors `GeoMath`; change both together.
+
+### 3.8 Person associations (`PERSON_ASSOCIATED_WITH_PERSON`)
+`person_associations` records an undirected relationship between two
+persons: a type (`family`, `partner`, `friend`, `accomplice`,
+`businessContact`, `phoneContact`, `other`), a confidence from 1 to 5 and
+an optional note. Each pair is stored once with the smaller id first:
+`PersonAssociation.Create` orders the ids and the check constraint
+`person_a_id < person_b_id` makes a reversed duplicate or a
+self-association impossible. `Guid.CompareTo` orders ids the same way as
+PostgreSQL compares `uuid` values; an integration test checks this.
+Deleting a person deletes their associations.
 
 ---
 
@@ -155,7 +232,7 @@ navigation, Leaflet for the map, Axios for HTTP.
 - **`stores/`** owns state and calls services. One store per domain area
   (`events`, `persons`, plus `ui` for cross-cutting UI flags).
 - **`composables/`** for reactive helpers reusable across views
-  (`useSeverity`, `useDateTime`).
+  (`useSeverity`, `useEventType`, `useDateTime`).
 - **`components/`** are dumb UIs bound to stores; they don't call axios
   directly.
 - **`views/`** are route-level entry points that compose components.
@@ -172,10 +249,15 @@ persons and links stay accurate without prop-drilling.
   same composable. Never `.toISOString()` a naïve string.
 - Severity 1–5 maps to a fixed green→red palette in `useSeverity`.
 
-### 4.4 API base URL
-`services/apiClient.ts` reads `import.meta.env.VITE_API_BASE_URL`,
-sourced from `.env.development`. The build fails loudly if the variable
-is missing.
+### 4.4 API base URL and authentication
+In development the Vite dev server forwards `/api` to the backend on
+port 8080 (`vite.config.ts`), so `VITE_API_BASE_URL` in `.env.development`
+is empty and requests go to the same origin. Set it to a full URL only if
+the API is served elsewhere.
+
+`services/apiClient.ts` sends the session cookie and adds the CSRF token to
+every state-changing request. A 401 response signs the user out and returns
+to the login page. Role checks in the UI come from `stores/auth.ts`.
 
 ---
 
@@ -370,5 +452,10 @@ python3 -m http.server 8000
 - **No optimistic concurrency.** Two simultaneous edits to the same
   event overwrite each other last-write-wins.
 - **CORS is single-origin.** Only `http://localhost:5173` is allowed.
+- **Location race.** Two events created at the same moment, a few metres
+  apart and with no location nearby, can each create their own location.
+  Attaching an event to a location while the location's last other event
+  is being deleted can fail with a database error; repeating the request
+  succeeds.
 
 Any of these will be lifted later.

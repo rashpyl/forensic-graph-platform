@@ -11,19 +11,23 @@ public sealed class Person
 {
     public const int NameMaxLength = 100;
     public const int PhoneMaxLength = 40;
+    public const int MaxPhones = 10;
     public const int PhysicalDescriptionMaxLength = 2000;
     public const int CitizenshipMaxLength = 60;
     public const int PassportMaxLength = 40;
+    public const int MaxPassports = 10;
 
     public Guid Id { get; private set; }
     public string FirstName { get; private set; } = string.Empty;
     public string LastName { get; private set; } = string.Empty;
-    public string? Phone { get; private set; }
     public string? PhysicalDescription { get; private set; }
     public List<string> Citizenships { get; private set; } = new();
     public List<string> PassportNumbers { get; private set; } = new();
+    public List<string> Phones { get; private set; } = new();
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>PostgreSQL <c>xmin</c>: changes on every update and is used to detect concurrent edits.</summary>
+    public uint Version { get; private set; }
 
     private Person()
     {
@@ -35,13 +39,12 @@ public sealed class Person
         string lastName,
         IEnumerable<string>? citizenships,
         IEnumerable<string>? passportNumbers,
-        string? phone,
+        IEnumerable<string>? phones,
         string? physicalDescription,
         DateTime nowUtc)
     {
         GuardName(firstName, nameof(firstName));
         GuardName(lastName, nameof(lastName));
-        GuardPhone(phone);
         GuardPhysicalDescription(physicalDescription);
         var createdUtc = EnsureUtc(nowUtc, nameof(nowUtc));
 
@@ -50,12 +53,12 @@ public sealed class Person
             Id = id,
             FirstName = firstName.Trim(),
             LastName = lastName.Trim(),
-            Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
             PhysicalDescription = string.IsNullOrWhiteSpace(physicalDescription)
                 ? null
                 : physicalDescription.Trim(),
             Citizenships = NormalizeStringList(citizenships, CitizenshipMaxLength, nameof(citizenships)),
-            PassportNumbers = NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers)),
+            PassportNumbers = NormalizePassports(passportNumbers),
+            Phones = NormalizePhones(phones),
             CreatedAt = createdUtc,
             UpdatedAt = createdUtc,
         };
@@ -66,23 +69,22 @@ public sealed class Person
         string lastName,
         IEnumerable<string>? citizenships,
         IEnumerable<string>? passportNumbers,
-        string? phone,
+        IEnumerable<string>? phones,
         string? physicalDescription,
         DateTime nowUtc)
     {
         GuardName(firstName, nameof(firstName));
         GuardName(lastName, nameof(lastName));
-        GuardPhone(phone);
         GuardPhysicalDescription(physicalDescription);
 
         FirstName = firstName.Trim();
         LastName = lastName.Trim();
-        Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
         PhysicalDescription = string.IsNullOrWhiteSpace(physicalDescription)
             ? null
             : physicalDescription.Trim();
         Citizenships = NormalizeStringList(citizenships, CitizenshipMaxLength, nameof(citizenships));
-        PassportNumbers = NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers));
+        PassportNumbers = NormalizePassports(passportNumbers);
+        Phones = NormalizePhones(phones);
         UpdatedAt = EnsureUtc(nowUtc, nameof(nowUtc));
     }
 
@@ -135,13 +137,24 @@ public sealed class Person
         }
     }
 
-    private static void GuardPhone(string? phone)
+    private static List<string> NormalizePassports(IEnumerable<string>? passportNumbers) =>
+        GuardCount(
+            NormalizeStringList(passportNumbers, PassportMaxLength, nameof(passportNumbers)),
+            MaxPassports, "passport numbers", nameof(passportNumbers));
+
+    private static List<string> NormalizePhones(IEnumerable<string>? phones) =>
+        GuardCount(
+            NormalizeStringList(phones, PhoneMaxLength, nameof(phones)),
+            MaxPhones, "phone numbers", nameof(phones));
+
+    private static List<string> GuardCount(List<string> values, int maxCount, string what, string paramName)
     {
-        if (phone is { Length: > PhoneMaxLength })
+        if (values.Count > maxCount)
         {
-            throw new ArgumentException(
-                $"Phone must be at most {PhoneMaxLength} characters.", nameof(phone));
+            throw new ArgumentException($"A person can have at most {maxCount} {what}.", paramName);
         }
+
+        return values;
     }
 
     private static void GuardPhysicalDescription(string? description)

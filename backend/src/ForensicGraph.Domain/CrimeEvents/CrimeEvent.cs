@@ -1,3 +1,5 @@
+using ForensicGraph.Domain.Locations;
+
 namespace ForensicGraph.Domain.CrimeEvents;
 
 /// <summary>
@@ -18,14 +20,25 @@ public sealed class CrimeEvent
 
     public Guid Id { get; private set; }
     public string Title { get; private set; } = string.Empty;
+    public EventType EventType { get; private set; }
     public string? Description { get; private set; }
     public string? Address { get; private set; }
     public DateTime OccurredAt { get; private set; }
     public int Severity { get; private set; }
     public double? Latitude { get; private set; }
     public double? Longitude { get; private set; }
+
+    /// <summary>
+    /// The <see cref="Locations.Location"/> the event is attached to (<c>EVENT_LOCATED_AT</c>).
+    /// Always <c>null</c> for an event without coordinates; cleared when the coordinates
+    /// change, so the caller has to resolve the location again.
+    /// </summary>
+    public Guid? LocationId { get; private set; }
+
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>PostgreSQL <c>xmin</c>: changes on every update and is used to detect concurrent edits.</summary>
+    public uint Version { get; private set; }
     public IReadOnlyList<EventPerson> Persons => _persons.AsReadOnly();
     public IReadOnlyList<EventLink> OutgoingLinks => _outgoingLinks.AsReadOnly();
 
@@ -36,6 +49,7 @@ public sealed class CrimeEvent
     public static CrimeEvent Create(
         Guid id,
         string title,
+        EventType eventType,
         string? description,
         string? address,
         DateTime occurredAt,
@@ -45,6 +59,7 @@ public sealed class CrimeEvent
         DateTime nowUtc)
     {
         GuardTitle(title);
+        GuardEventType(eventType);
         GuardDescription(description);
         GuardAddress(address);
         GuardSeverity(severity);
@@ -56,6 +71,7 @@ public sealed class CrimeEvent
         {
             Id = id,
             Title = title,
+            EventType = eventType,
             Description = description,
             Address = string.IsNullOrWhiteSpace(address) ? null : address.Trim(),
             OccurredAt = occurredUtc,
@@ -69,6 +85,7 @@ public sealed class CrimeEvent
 
     public void Update(
         string title,
+        EventType eventType,
         string? description,
         string? address,
         DateTime occurredAt,
@@ -78,12 +95,19 @@ public sealed class CrimeEvent
         DateTime nowUtc)
     {
         GuardTitle(title);
+        GuardEventType(eventType);
         GuardDescription(description);
         GuardAddress(address);
         GuardSeverity(severity);
         GuardCoordinates(latitude, longitude);
 
+        if (latitude != Latitude || longitude != Longitude)
+        {
+            LocationId = null;
+        }
+
         Title = title;
+        EventType = eventType;
         Description = description;
         Address = string.IsNullOrWhiteSpace(address) ? null : address.Trim();
         OccurredAt = EnsureUtc(occurredAt, nameof(occurredAt));
@@ -91,6 +115,27 @@ public sealed class CrimeEvent
         Latitude = latitude;
         Longitude = longitude;
         UpdatedAt = EnsureUtc(nowUtc, nameof(nowUtc));
+    }
+
+    /// <summary>
+    /// Attaches the event to <paramref name="location"/>, which must lie within
+    /// <see cref="Location.MatchRadiusMeters"/> of the event's coordinates.
+    /// </summary>
+    public void AttachTo(Location location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        if (Latitude is not { } latitude || Longitude is not { } longitude)
+        {
+            throw new InvalidOperationException("An event without coordinates cannot be attached to a location.");
+        }
+
+        if (location.DistanceMetersTo(latitude, longitude) > Location.MatchRadiusMeters)
+        {
+            throw new InvalidOperationException(
+                $"The location is further than {Location.MatchRadiusMeters} m from the event.");
+        }
+
+        LocationId = location.Id;
     }
 
     private static void GuardTitle(string title)
@@ -104,6 +149,14 @@ public sealed class CrimeEvent
         {
             throw new ArgumentException(
                 $"Title must be at most {TitleMaxLength} characters.", nameof(title));
+        }
+    }
+
+    private static void GuardEventType(EventType eventType)
+    {
+        if (!Enum.IsDefined(eventType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(eventType), eventType, "Unknown event type.");
         }
     }
 

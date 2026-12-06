@@ -14,6 +14,7 @@ public class CrimeEventWriteDtoValidatorTests
     private static CrimeEventWriteDto ValidDto() => new()
     {
         Title = "Break-in",
+        EventType = EventType.Burglary,
         Description = "Rear door forced open.",
         OccurredAt = Now.AddDays(-1),
         Severity = 3,
@@ -26,6 +27,22 @@ public class CrimeEventWriteDtoValidatorTests
     {
         var result = BuildValidator().TestValidate(ValidDto());
         result.ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Fact]
+    public void Missing_event_type_fails()
+    {
+        var dto = ValidDto() with { EventType = null };
+        BuildValidator().TestValidate(dto)
+            .ShouldHaveValidationErrorFor(x => x.EventType);
+    }
+
+    [Fact]
+    public void Unknown_event_type_fails()
+    {
+        var dto = ValidDto() with { EventType = (EventType)99 };
+        BuildValidator().TestValidate(dto)
+            .ShouldHaveValidationErrorFor(x => x.EventType);
     }
 
     [Fact]
