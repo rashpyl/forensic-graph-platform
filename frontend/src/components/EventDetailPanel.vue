@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatApiError } from '@/services/apiError'
 import { formatDateTimeEU } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
+import { labelForEventType } from '@/composables/useEventType'
 import type { EventRole, PersonDto } from '@/types/api'
 
 /**
@@ -194,6 +195,10 @@ function close() {
       <!-- Summary -->
       <section class="panel-section">
         <div class="meta">
+          <div class="meta-row">
+            <span class="meta-label">Type</span>
+            <span class="meta-value">{{ labelForEventType(selected.eventType) }}</span>
+          </div>
           <div class="meta-row">
             <span class="meta-label">Occurred</span>
             <span class="meta-value">{{ formatDateTimeEU(selected.occurredAt) }}</span>

@@ -7,7 +7,8 @@ import { useUiStore } from '@/stores/ui'
 import { formatApiError } from '@/services/apiError'
 import { localDateTimeToUtcIso } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
-import type { CrimeEventWriteDto } from '@/types/api'
+import { eventTypes, labelForEventType } from '@/composables/useEventType'
+import type { CrimeEventWriteDto, EventType } from '@/types/api'
 
 /**
  * Modal form for creating a new crime event. Coordinates are captured on
@@ -23,6 +24,7 @@ const eventsStore = useEventsStore()
 const { isNewEventDialogOpen, pendingLocation } = storeToRefs(uiStore)
 
 const title = ref('')
+const eventType = ref<EventType | ''>('')
 const description = ref('')
 const address = ref('')
 const occurredAtLocal = ref('')
@@ -38,6 +40,7 @@ const coordsLabel = computed(() => {
 
 function resetForm() {
   title.value = ''
+  eventType.value = ''
   description.value = ''
   address.value = ''
   occurredAtLocal.value = toLocalInputValue(new Date())
@@ -74,9 +77,14 @@ async function submit() {
     error.value = 'Please provide a title.'
     return
   }
+  if (!eventType.value) {
+    error.value = 'Please choose the event type.'
+    return
+  }
 
   const body: CrimeEventWriteDto = {
     title: title.value.trim(),
+    eventType: eventType.value,
     description: description.value.trim() || null,
     address: address.value.trim() || null,
     occurredAt: occurredIso,
@@ -122,6 +130,16 @@ async function submit() {
             placeholder="e.g. Burglary at residential address"
             required
           />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Type *</span>
+          <select v-model="eventType" required>
+            <option value="" disabled>Choose a type…</option>
+            <option v-for="type in eventTypes" :key="type" :value="type">
+              {{ labelForEventType(type) }}
+            </option>
+          </select>
         </label>
 
         <label class="field">

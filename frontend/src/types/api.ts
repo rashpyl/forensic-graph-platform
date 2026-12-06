@@ -28,15 +28,31 @@ export interface EventLinkDto {
   createdAt: string
 }
 
+/** Crime-event category; mirrors the backend EventType enum. */
+export type EventType =
+  | 'theft'
+  | 'burglary'
+  | 'robbery'
+  | 'assault'
+  | 'drugOffense'
+  | 'fraud'
+  | 'vandalism'
+  | 'publicDisorder'
+  | 'homicide'
+  | 'other'
+
 export interface CrimeEventDto {
   id: string
   title: string
+  eventType: EventType
   description?: string | null
   address?: string | null
   occurredAt: string
   severity: number
   latitude?: number | null
   longitude?: number | null
+  /** Location node the event belongs to (events within 50 m share one); absent without coordinates. */
+  locationId?: string | null
   persons: EventPersonDto[]
   links: EventLinkDto[]
   createdAt: string
@@ -47,6 +63,7 @@ export interface CrimeEventDto {
 
 export interface CrimeEventWriteDto {
   title: string
+  eventType: EventType
   description?: string | null
   address?: string | null
   occurredAt: string
