@@ -89,8 +89,13 @@ Domain exceptions bubble up and `GlobalExceptionHandler` maps them:
 |------------------------------|-------------|
 | `NotFoundException`          | 404         |
 | `ConflictException`          | 409         |
-| `DomainValidationException`  | 400         |
+| `DbUpdateException` with a PostgreSQL foreign-key (`23503`) or unique (`23505`) violation | 409 ("The data was changed at the same time, please try again.") |
+| `ValidationFailedException`  | 400         |
 | Anything else                | 500         |
+
+Services check foreign keys and uniqueness before saving, so the database only
+reports those violations when two requests change the same rows at once — for
+example two analysts associating the same pair of persons simultaneously.
 
 ---
 
@@ -455,7 +460,7 @@ python3 -m http.server 8000
 - **Location race.** Two events created at the same moment, a few metres
   apart and with no location nearby, can each create their own location.
   Attaching an event to a location while the location's last other event
-  is being deleted can fail with a database error; repeating the request
-  succeeds.
+  is being deleted is a rare race: the database rejects the save, the user
+  gets 409 Conflict and repeating the request succeeds.
 
 Any of these will be lifted later.

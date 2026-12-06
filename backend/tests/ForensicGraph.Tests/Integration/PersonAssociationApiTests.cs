@@ -97,6 +97,22 @@ public sealed class PersonAssociationApiTests : IClassFixture<SecurityIntegratio
         Assert.Empty(await ListAsync(petr));
     }
 
+    [SkippableFact]
+    public async Task Parallel_creates_of_one_pair_never_fail_with_500()
+    {
+        Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
+        var anna = await CreatePersonAsync("Anna");
+        var petr = await CreatePersonAsync("Petr");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => i % 2 == 0
+            ? _s.Analyst.PostAsync($"/api/persons/{anna}/associations", Body(petr))
+            : _s.Analyst.PostAsync($"/api/persons/{petr}/associations", Body(anna))));
+        var statuses = responses.Select(r => r.StatusCode).ToList();
+
+        Assert.Equal(1, statuses.Count(s => s == HttpStatusCode.Created));
+        Assert.All(statuses, s => Assert.Contains(s, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+    }
+
     private static object Body(Guid otherPersonId) =>
         new { otherPersonId, type = "accomplice", confidence = 3, note = "Seen together." };
 
