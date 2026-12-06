@@ -48,8 +48,8 @@ Three navbar actions are always available:
 - **Marker colour** encodes severity (1 = green, 2 = light green,
   3 = yellow, 4 = orange, 5 = red). A legend is anchored to the bottom
   right corner of the map.
-- **Hover a marker** to see a compact tooltip with the event's title and
-  address.
+- **Hover a marker** to see a compact tooltip with the event's title,
+  address, type and severity.
 - **Click a marker** to open the full detail panel on the right.
 
 ---
@@ -66,6 +66,7 @@ Three navbar actions are always available:
    | Field         | Notes                                                      |
    |---------------|------------------------------------------------------------|
    | Title         | Required. Max 200 characters.                              |
+   | Type          | Required. Theft, burglary, robbery, assault, drug offense, fraud, vandalism, public disorder, homicide or other. |
    | Description   | Optional free text. Max 4000 characters.                   |
    | Address       | Optional human-readable address. Max 500 characters.       |
    | Occurred at   | Date and time in **local** (European) time. Required.      |
@@ -75,6 +76,10 @@ Three navbar actions are always available:
 
 5. Click **Create event**. On success the dialog closes, the new pin is
    added to the map, and its detail panel opens automatically.
+
+Events less than 50 m apart are treated as the same place: the new event
+joins the closest existing place within 50 m, or becomes the first event of
+a new place. The event keeps its exact pin either way.
 
 **To cancel** location-picking press `Esc` or click *cancel* in the banner.
 
@@ -87,7 +92,7 @@ Clicking any marker slides a panel in from the right with four sections:
 ![Event detail panel.](./images/user-guide/3.png)
 
 ### 4.1 Summary
-Title, severity chip, address, occurred-at (formatted `dd.mm.yyyy HH:mm`
+Title, severity chip, type, address, occurred-at (formatted `dd.mm.yyyy HH:mm`
 in your local time zone), and description.
 
 ### 4.2 Persons
@@ -183,7 +188,8 @@ panel and in the Persons page.
 
 The app ships with **seeded demo data** in Development mode: around 50
 persons and 30 events spread across Prague, Kyiv, Lviv, and Berlin, plus
-some role assignments and links between events. This is regenerated
+some role assignments, links between events and relationships between
+persons. Some events happened at the same place as an earlier one. This is regenerated
 deterministically from a fixed random seed, so everyone testing the app
 sees the same picture. If the database is empty the first `dotnet run`
 inserts the demo data automatically.
