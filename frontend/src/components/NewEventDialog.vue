@@ -4,16 +4,22 @@ import { storeToRefs } from 'pinia'
 
 import { useEventsStore } from '@/stores/events'
 import { useUiStore } from '@/stores/ui'
-import { formatApiError } from '@/services/apiError'
+import { eventsApi } from '@/services/eventsApi'
+import { formatApiError, isConflict } from '@/services/apiError'
 import { localDateTimeToUtcIso } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
-import type { CrimeEventWriteDto, EventType } from '@/types/api'
+import type { CrimeEventDto, CrimeEventWriteDto, EventType } from '@/types/api'
 
 /**
- * Modal form for creating a new crime event. Coordinates are captured on
- * the map first and handed off via <c>ui.pendingLocation</c>; this component
- * assembles the rest of the write DTO and POSTs to /api/events.
+ * Modal form for creating or editing a crime event.
+ *
+ * Create: coordinates are captured on the map first and handed off via
+ * <c>ui.pendingLocation</c>; the form POSTs to /api/events.
+ * Edit (<c>ui.editingEvent</c> is set): every field is prefilled, including the
+ * coordinates, and the form PUTs with the version it was loaded with. A 409
+ * means someone else saved in between; the user can reload the latest version.
+ * Moving the coordinates lets the server re-assign the event's location.
  *
  * Backend validation errors (FluentValidation) surface inline via the
  * <see cref="formatApiError"/> helper — no toast library needed for the MVP.
@@ -21,7 +27,7 @@ import type { CrimeEventWriteDto, EventType } from '@/types/api'
 
 const uiStore = useUiStore()
 const eventsStore = useEventsStore()
-const { isNewEventDialogOpen, pendingLocation } = storeToRefs(uiStore)
+const { isNewEventDialogOpen, pendingLocation, editingEvent } = storeToRefs(uiStore)
 
 const title = ref('')
 const eventType = ref<EventType | ''>('')
@@ -29,8 +35,14 @@ const description = ref('')
 const address = ref('')
 const occurredAtLocal = ref('')
 const severity = ref(3)
+const latitude = ref('')
+const longitude = ref('')
+const version = ref<number | undefined>(undefined)
 const submitting = ref(false)
 const error = ref<string | null>(null)
+const conflict = ref(false)
+
+const isEdit = computed(() => editingEvent.value !== null)
 
 const coordsLabel = computed(() => {
   if (!pendingLocation.value) return ''
@@ -45,8 +57,24 @@ function resetForm() {
   address.value = ''
   occurredAtLocal.value = toLocalInputValue(new Date())
   severity.value = 3
+  latitude.value = ''
+  longitude.value = ''
+  version.value = undefined
   error.value = null
+  conflict.value = false
   submitting.value = false
+}
+
+function fillFrom(event: CrimeEventDto) {
+  title.value = event.title
+  eventType.value = event.eventType
+  description.value = event.description ?? ''
+  address.value = event.address ?? ''
+  occurredAtLocal.value = toLocalInputValue(new Date(event.occurredAt))
+  severity.value = event.severity
+  latitude.value = typeof event.latitude === 'number' ? String(event.latitude) : ''
+  longitude.value = typeof event.longitude === 'number' ? String(event.longitude) : ''
+  version.value = event.version
 }
 
 function toLocalInputValue(d: Date): string {
@@ -55,18 +83,31 @@ function toLocalInputValue(d: Date): string {
 }
 
 watch(isNewEventDialogOpen, (open) => {
-  if (open) {
-    resetForm()
-  }
+  if (!open) return
+  resetForm()
+  if (editingEvent.value) fillFrom(editingEvent.value)
 })
 
 function close() {
   uiStore.closeNewEventDialog()
 }
 
+/** Coordinates typed in edit mode: both empty means "no coordinates". */
+function parseCoordinates(): { lat: number | null; lng: number | null } | string {
+  const latText = latitude.value.trim()
+  const lngText = longitude.value.trim()
+  if (!latText && !lngText) return { lat: null, lng: null }
+  if (!latText || !lngText) return 'Provide both latitude and longitude, or leave both empty.'
+  const lat = Number(latText)
+  const lng = Number(lngText)
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) return 'Latitude must be a number in [-90, 90].'
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) return 'Longitude must be a number in [-180, 180].'
+  return { lat, lng }
+}
+
 async function submit() {
-  if (!pendingLocation.value) return
   error.value = null
+  conflict.value = false
 
   const occurredIso = localDateTimeToUtcIso(occurredAtLocal.value)
   if (!occurredIso) {
@@ -82,6 +123,19 @@ async function submit() {
     return
   }
 
+  let coords: { lat: number | null; lng: number | null }
+  if (editingEvent.value) {
+    const parsed = parseCoordinates()
+    if (typeof parsed === 'string') {
+      error.value = parsed
+      return
+    }
+    coords = parsed
+  } else {
+    if (!pendingLocation.value) return
+    coords = { lat: pendingLocation.value.lat, lng: pendingLocation.value.lng }
+  }
+
   const body: CrimeEventWriteDto = {
     title: title.value.trim(),
     eventType: eventType.value,
@@ -89,20 +143,46 @@ async function submit() {
     address: address.value.trim() || null,
     occurredAt: occurredIso,
     severity: severity.value,
-    latitude: pendingLocation.value.lat,
-    longitude: pendingLocation.value.lng,
+    latitude: coords.lat,
+    longitude: coords.lng,
   }
 
   submitting.value = true
   try {
-    const created = await eventsStore.create(body)
-    close()
-    // Open the newly-created event in the side panel.
-    await eventsStore.select(created.id)
+    if (editingEvent.value) {
+      await eventsStore.update(editingEvent.value.id, { ...body, version: version.value })
+      close()
+    } else {
+      const created = await eventsStore.create(body)
+      close()
+      // Open the newly-created event in the side panel.
+      await eventsStore.select(created.id)
+    }
   } catch (err) {
-    error.value = formatApiError(err)
+    if (isEdit.value && isConflict(err)) {
+      conflict.value = true
+    } else {
+      error.value = formatApiError(err)
+    }
   } finally {
     submitting.value = false
+  }
+}
+
+/** After a 409: refill the form from the server, dropping the local changes. */
+async function loadLatest() {
+  if (!editingEvent.value) return
+  error.value = null
+  try {
+    const latest = await eventsApi.get(editingEvent.value.id)
+    editingEvent.value = latest
+    fillFrom(latest)
+    conflict.value = false
+    if (eventsStore.selected?.id === latest.id) {
+      await eventsStore.refreshSelected()
+    }
+  } catch (err) {
+    error.value = formatApiError(err)
   }
 }
 </script>
@@ -111,12 +191,12 @@ async function submit() {
   <div v-if="isNewEventDialogOpen" class="dialog-backdrop" @click.self="close">
     <div class="dialog" role="dialog" aria-labelledby="new-event-title">
       <header class="dialog-header">
-        <h2 id="new-event-title">New crime event</h2>
+        <h2 id="new-event-title">{{ isEdit ? 'Edit event' : 'New crime event' }}</h2>
         <button class="icon-btn" @click="close" aria-label="Close">✕</button>
       </header>
 
       <div class="dialog-body">
-        <div class="coords-summary">
+        <div v-if="!isEdit" class="coords-summary">
           <span class="coords-label">Location:</span>
           <span class="coords-value">{{ coordsLabel }}</span>
         </div>
@@ -162,6 +242,17 @@ async function submit() {
           />
         </label>
 
+        <div v-if="isEdit" class="field-row">
+          <label class="field">
+            <span class="field-label">Latitude</span>
+            <input v-model="latitude" type="text" inputmode="decimal" placeholder="e.g. 50.08804" />
+          </label>
+          <label class="field">
+            <span class="field-label">Longitude</span>
+            <input v-model="longitude" type="text" inputmode="decimal" placeholder="e.g. 14.42076" />
+          </label>
+        </div>
+
         <div class="field-row">
           <label class="field">
             <span class="field-label">Occurred at *</span>
@@ -187,13 +278,17 @@ async function submit() {
           </label>
         </div>
 
+        <div v-if="conflict" class="form-conflict">
+          <span>Someone changed this event in the meantime. Your changes were not saved.</span>
+          <button class="btn ghost small" @click="loadLatest">Load latest version</button>
+        </div>
         <div v-if="error" class="form-error">{{ error }}</div>
       </div>
 
       <footer class="dialog-footer">
         <button class="btn ghost" @click="close" :disabled="submitting">Cancel</button>
-        <button class="btn primary" @click="submit" :disabled="submitting">
-          {{ submitting ? 'Saving…' : 'Create event' }}
+        <button class="btn primary" @click="submit" :disabled="submitting || conflict">
+          {{ submitting ? 'Saving…' : isEdit ? 'Save' : 'Create event' }}
         </button>
       </footer>
     </div>
@@ -322,6 +417,19 @@ async function submit() {
   pointer-events: none;
 }
 
+.form-conflict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(146, 64, 14, 0.25);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
 .form-error {
   background: rgba(153, 27, 27, 0.25);
   border: 1px solid #ef4444;
@@ -364,4 +472,5 @@ async function submit() {
 .btn.ghost:hover:not(:disabled) { background: #232735; }
 
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn.small { padding: 4px 10px; font-size: 0.8rem; }
 </style>

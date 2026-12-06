@@ -5,18 +5,23 @@ import { storeToRefs } from 'pinia'
 import { useEventsStore } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
+import { locationsApi } from '@/services/locationsApi'
 import { formatApiError } from '@/services/apiError'
-import { formatDateTimeEU } from '@/composables/useDateTime'
+import { formatDateEU, formatDateTimeEU } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { labelForEventType } from '@/composables/useEventType'
-import type { EventRole, PersonDto } from '@/types/api'
+import type { EventRole, LocationDto, PersonDto } from '@/types/api'
 
 /**
  * Right-side detail panel. Slides in whenever
- * <c>eventsStore.selected</c> is non-null. Owns three edit affordances:
- *   1. Add-person: autocomplete → POST /api/events/{id}/persons
- *   2. Link-event: existing-event picker → POST /api/events/{id}/links
- *   3. Delete event: DELETE /api/events/{id} with browser confirm()
+ * <c>eventsStore.selected</c> is non-null. Shows the event's place (the
+ * location it shares with events within 50 m, via GET /api/locations/{id})
+ * and owns four edit affordances:
+ *   1. Edit: opens <c>NewEventDialog</c> in edit mode
+ *   2. Add-person: autocomplete → POST /api/events/{id}/persons
+ *   3. Link-event: existing-event picker → POST /api/events/{id}/links
+ *   4. Delete event: DELETE /api/events/{id} after an inline confirmation
  * Reads on every mutation stay eventually consistent by re-fetching the
  * selected event's detail projection through
  * <c>eventsStore.refreshSelected()</c>.
@@ -24,6 +29,7 @@ import type { EventRole, PersonDto } from '@/types/api'
 
 const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
+const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
 const { selected, events } = storeToRefs(eventsStore)
 
@@ -35,6 +41,55 @@ const ROLES: EventRole[] = [
   'reporter',
   'officer',
 ]
+
+// ── Place ───────────────────────────────────────────────────────
+const place = ref<LocationDto | null>(null)
+const isPlaceLoading = ref(false)
+const placeError = ref<string | null>(null)
+const isPlaceOpen = ref(false)
+
+const otherPlaceEvents = computed(() =>
+  place.value ? place.value.events.filter((e) => e.id !== selected.value?.id) : [],
+)
+
+const placeLabel = computed(() => {
+  if (!place.value) return ''
+  return place.value.address
+    || `${place.value.latitude.toFixed(5)}, ${place.value.longitude.toFixed(5)}`
+})
+
+// Reload after edits too: moving the event can change its place, and the
+// version changes on every save.
+watch(
+  () => [selected.value?.id, selected.value?.locationId, selected.value?.version] as const,
+  async ([, locationId]) => {
+    isPlaceOpen.value = false
+    placeError.value = null
+    if (!locationId) {
+      place.value = null
+      return
+    }
+    isPlaceLoading.value = true
+    try {
+      const loaded = await locationsApi.get(locationId)
+      if (selected.value?.locationId === locationId) place.value = loaded
+    } catch (err) {
+      place.value = null
+      placeError.value = formatApiError(err)
+    } finally {
+      isPlaceLoading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+async function openPlaceEvent(id: string) {
+  try {
+    await eventsStore.select(id)
+  } catch (err) {
+    placeError.value = formatApiError(err)
+  }
+}
 
 // ── Add person ──────────────────────────────────────────────────
 const personQuery = ref('')
@@ -146,18 +201,25 @@ async function unlink(fromEventId: string, toEventId: string) {
 
 // ── Delete event ────────────────────────────────────────────────
 const deleteError = ref<string | null>(null)
+const isConfirmingDelete = ref(false)
+const isDeleting = ref(false)
 
 async function deleteEvent() {
   if (!selected.value) return
-  const ok = window.confirm(
-    `Delete "${selected.value.title}"?\n\nThis removes the event and all its person assignments and outgoing links.`,
-  )
-  if (!ok) return
+  isDeleting.value = true
+  deleteError.value = null
   try {
     await eventsStore.remove(selected.value.id)
   } catch (err) {
     deleteError.value = formatApiError(err)
+  } finally {
+    isDeleting.value = false
+    isConfirmingDelete.value = false
   }
+}
+
+function edit() {
+  if (selected.value) uiStore.openEditEventDialog(selected.value)
 }
 
 // Reset local state when the selection changes.
@@ -170,6 +232,7 @@ watch(selected, () => {
   linkNote.value = ''
   linkError.value = null
   deleteError.value = null
+  isConfirmingDelete.value = false
 })
 
 function close() {
@@ -188,7 +251,10 @@ function close() {
         >{{ selected.severity }}</span>
         <h2 class="panel-title">{{ selected.title }}</h2>
       </div>
-      <button class="icon-btn" @click="close" aria-label="Close panel">✕</button>
+      <div class="header-actions">
+        <button v-if="canEdit" class="btn ghost small" @click="edit">✎ Edit</button>
+        <button class="icon-btn" @click="close" aria-label="Close panel">✕</button>
+      </div>
     </header>
 
     <div class="panel-body">
@@ -210,9 +276,45 @@ function close() {
           <div class="meta-row">
             <span class="meta-label">Coordinates</span>
             <span class="meta-value mono">
-              {{ selected.latitude?.toFixed(5) }}, {{ selected.longitude?.toFixed(5) }}
+              <template v-if="typeof selected.latitude === 'number' && typeof selected.longitude === 'number'">
+                {{ selected.latitude.toFixed(5) }}, {{ selected.longitude.toFixed(5) }}
+              </template>
+              <template v-else>—</template>
             </span>
           </div>
+          <div class="meta-row">
+            <span class="meta-label">Place</span>
+            <span v-if="!selected.locationId" class="meta-value">—</span>
+            <span v-else-if="placeError" class="meta-value form-error small">{{ placeError }}</span>
+            <span v-else-if="!place" class="meta-value muted">{{ isPlaceLoading ? 'Loading…' : '—' }}</span>
+            <span v-else class="meta-value place-value">
+              <span>{{ placeLabel }}</span>
+              <span v-if="!otherPlaceEvents.length" class="muted">Only this event</span>
+              <button
+                v-else
+                class="place-toggle"
+                :aria-expanded="isPlaceOpen"
+                @click="isPlaceOpen = !isPlaceOpen"
+              >
+                {{ isPlaceOpen ? '▾' : '▸' }} {{ place.events.length }} events at this place
+              </button>
+            </span>
+          </div>
+          <ul v-if="isPlaceOpen && otherPlaceEvents.length" class="place-events">
+            <li v-for="e in otherPlaceEvents" :key="e.id">
+              <button class="place-event" @click="openPlaceEvent(e.id)">
+                <span
+                  class="severity-dot"
+                  :style="{ background: colorForSeverity(e.severity) }"
+                  :title="labelForSeverity(e.severity)"
+                />
+                <span class="place-event-title">{{ e.title }}</span>
+                <span class="place-event-meta">
+                  {{ labelForEventType(e.eventType) }} · {{ formatDateEU(e.occurredAt) }}
+                </span>
+              </button>
+            </li>
+          </ul>
           <div class="meta-row">
             <span class="meta-label">Severity</span>
             <span class="meta-value">{{ labelForSeverity(selected.severity) }}</span>
@@ -317,7 +419,20 @@ function close() {
       <!-- Danger zone -->
       <section v-if="canEdit" class="panel-section danger-zone">
         <h3 class="section-title danger">Danger zone</h3>
-        <button class="btn danger" @click="deleteEvent">Delete event</button>
+        <div v-if="isConfirmingDelete" class="confirm">
+          <span>
+            Delete "{{ selected.title }}"? Its person assignments and links will be removed as well.
+          </span>
+          <div class="confirm-actions">
+            <button class="btn danger small" :disabled="isDeleting" @click="deleteEvent">
+              {{ isDeleting ? 'Deleting…' : 'Delete' }}
+            </button>
+            <button class="btn ghost small" :disabled="isDeleting" @click="isConfirmingDelete = false">
+              Cancel
+            </button>
+          </div>
+        </div>
+        <button v-else class="btn danger" @click="isConfirmingDelete = true">Delete event</button>
         <div v-if="deleteError" class="form-error small">{{ deleteError }}</div>
       </section>
     </div>
@@ -418,6 +533,89 @@ function close() {
 .meta-row { display: flex; gap: 10px; font-size: 0.85rem; }
 .meta-label { color: #94a3b8; min-width: 90px; }
 .meta-value { color: #e2e8f0; }
+.muted { color: #94a3b8; }
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.place-value {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.place-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #a5b4fc;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-toggle:hover { text-decoration: underline; }
+
+.place-events {
+  list-style: none;
+  margin: 2px 0 0 100px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.place-event {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  column-gap: 8px;
+  align-items: center;
+  width: 100%;
+  background: #232735;
+  border: 1px solid #2d3148;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-event:hover { border-color: #6366f1; }
+
+.severity-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #0f172a;
+}
+
+.place-event-title { font-weight: 600; }
+
+.place-event-meta {
+  grid-column: 2;
+  color: #94a3b8;
+  font-size: 0.75rem;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.8rem;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(153, 27, 27, 0.25);
+  border: 1px solid #ef4444;
+  color: #fecaca;
+}
+
+.confirm-actions { display: flex; gap: 6px; }
 .meta-value.mono { font-family: 'SF Mono', Menlo, monospace; font-size: 0.8rem; }
 
 .description {
@@ -549,6 +747,8 @@ function close() {
 }
 
 .btn.small { padding: 4px 10px; }
+.btn.ghost { background: #232735; color: #e2e8f0; border-color: #2d3148; }
+.btn.ghost:hover:not(:disabled) { background: #2d3148; }
 .btn.primary { background: #6366f1; color: white; }
 .btn.primary:hover:not(:disabled) { background: #4f46e5; }
 .btn.danger { background: #dc2626; color: white; border-color: #b91c1c; }

@@ -62,6 +62,23 @@ export const useEventsStore = defineStore('events', () => {
     return created
   }
 
+  /**
+   * PUT with the version in <paramref name="body"/>; a stale version is
+   * rejected with 409. The map marker and the open panel are refreshed;
+   * the server may also have moved the event to another location.
+   */
+  async function update(id: string, body: CrimeEventWriteDto): Promise<CrimeEventDto> {
+    const updated = await eventsApi.update(id, body)
+    const index = events.value.findIndex((e) => e.id === id)
+    if (index >= 0) {
+      events.value.splice(index, 1, updated)
+    }
+    if (selected.value?.id === id) {
+      await refreshSelected()
+    }
+    return updated
+  }
+
   async function remove(id: string): Promise<void> {
     await eventsApi.remove(id)
     events.value = events.value.filter((e) => e.id !== id)
@@ -121,6 +138,7 @@ export const useEventsStore = defineStore('events', () => {
     refreshSelected,
     clearSelection,
     create,
+    update,
     remove,
     assignPerson,
     unassignPerson,

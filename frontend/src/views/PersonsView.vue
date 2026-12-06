@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { usePersonsStore } from '@/stores/persons'
@@ -14,13 +14,14 @@ import type { PersonDto } from '@/types/api'
  * The map is the primary UX; this page exists so the user can browse and
  * groom the person catalogue without going through an event assignment.
  * Clicking a name expands the row with the person's associations and,
- * for editors, the delete action.
+ * for editors, the edit and delete actions.
  */
 
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
 const { persons, isLoading, error } = storeToRefs(personsStore)
+const { isNewPersonDialogOpen } = storeToRefs(uiStore)
 
 const query = ref('')
 const deleteError = ref<string | null>(null)
@@ -66,6 +67,11 @@ function refreshAssociations(ids: string[]): void {
     refreshKeys.value[id] = (refreshKeys.value[id] ?? 0) + 1
   }
 }
+
+// A renamed person appears under the new name in the other open association lists.
+watch(isNewPersonDialogOpen, (open) => {
+  if (!open) refreshAssociations([...expanded.value])
+})
 
 /** Expands the given person's row and scrolls to it, clearing a filter that hides it. */
 async function openPerson(id: string): Promise<void> {
@@ -167,6 +173,12 @@ async function remove(p: PersonDto) {
             <tr v-if="expanded.has(p.id)" class="detail-row">
               <td colspan="4">
                 <div class="detail">
+                  <div v-if="canEdit" class="detail-actions">
+                    <button class="btn small ghost" @click="uiStore.openEditPersonDialog(p)">
+                      ✎ Edit person
+                    </button>
+                  </div>
+
                   <PersonAssociations
                     :person-id="p.id"
                     :refresh-key="refreshKeys[p.id] ?? 0"
@@ -186,7 +198,7 @@ async function remove(p: PersonDto) {
                       <button class="btn small danger" :disabled="isDeleting" @click="remove(p)">
                         {{ isDeleting ? 'Deleting…' : 'Delete' }}
                       </button>
-                      <button class="btn small" :disabled="isDeleting" @click="confirmingDeleteId = null">
+                      <button class="btn small ghost" :disabled="isDeleting" @click="confirmingDeleteId = null">
                         Cancel
                       </button>
                     </div>
@@ -325,6 +337,12 @@ async function remove(p: PersonDto) {
   padding: 4px 0 8px 22px;
 }
 
+.detail-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: -8px;
+}
+
 .name-toggle {
   display: inline-flex;
   align-items: baseline;
@@ -426,6 +444,8 @@ async function remove(p: PersonDto) {
 .btn.primary:hover { background: #4f46e5; }
 .btn-icon { font-size: 0.95rem; line-height: 1; }
 .btn.small { padding: 4px 10px; font-size: 0.8rem; }
+.btn.ghost { background: #232735; color: #e2e8f0; border-color: #2d3148; }
+.btn.ghost:hover:not(:disabled) { background: #2d3148; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn.danger { background: #dc2626; color: white; border-color: #b91c1c; }
 .btn.danger:hover:not(:disabled) { background: #b91c1c; }
