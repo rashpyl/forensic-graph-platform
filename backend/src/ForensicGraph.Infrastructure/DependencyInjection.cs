@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<CrimeEventService>();
         services.AddScoped<PersonService>();
         services.AddScoped<PersonAssociationService>();
+        services.AddScoped<LocationService>();
 
         return services;
     }
