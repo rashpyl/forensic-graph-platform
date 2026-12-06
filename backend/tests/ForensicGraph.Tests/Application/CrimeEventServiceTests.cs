@@ -1,7 +1,9 @@
 using ForensicGraph.Application.Common;
 using ForensicGraph.Application.CrimeEvents;
+using ForensicGraph.Application.Locations;
 using ForensicGraph.Application.Persons;
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using ForensicGraph.Domain.Persons;
 
 namespace ForensicGraph.Tests.Application;
@@ -13,6 +15,7 @@ public class CrimeEventServiceTests
     private static CrimeEventWriteDto ValidWrite(DateTime? occurredAt = null) => new()
     {
         Title = "Break-in",
+        EventType = EventType.Burglary,
         Description = "Rear door forced.",
         Address = "Main St. 42",
         OccurredAt = occurredAt ?? Now.AddDays(-1),
@@ -399,6 +402,127 @@ public class CrimeEventServiceTests
         Assert.Equal("First reported", link.OtherEventTitle);
     }
 
+    // ---- Locations (50 m rule) ---------------------------------------------
+
+    // Offsets from ValidWrite's point (50.0619, 19.9368): 0.0003° of latitude ≈ 33 m.
+    private static CrimeEventWriteDto WriteAt(double latitude, double longitude) =>
+        ValidWrite() with { Latitude = latitude, Longitude = longitude };
+
+    [Fact]
+    public async Task CreateAsync_creates_location_at_event_coordinates()
+    {
+        var (service, repo, _, _) = BuildService();
+
+        var dto = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var location = Assert.Single(repo.Locations.Store.Values);
+        Assert.Equal(location.Id, dto.LocationId);
+        Assert.Equal((50.0619, 19.9368), (location.Latitude, location.Longitude));
+        Assert.Equal("Main St. 42", location.Address);
+    }
+
+    [Fact]
+    public async Task CreateAsync_reuses_location_within_50_metres()
+    {
+        var (service, repo, _, _) = BuildService();
+        var first = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var second = await service.CreateAsync(WriteAt(50.0622, 19.9368), CancellationToken.None);
+
+        Assert.Equal(first.LocationId, second.LocationId);
+        Assert.Single(repo.Locations.Store);
+    }
+
+    [Fact]
+    public async Task CreateAsync_creates_new_location_beyond_50_metres()
+    {
+        var (service, repo, _, _) = BuildService();
+        var first = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var second = await service.CreateAsync(WriteAt(50.0625, 19.9368), CancellationToken.None);
+
+        Assert.NotEqual(first.LocationId, second.LocationId);
+        Assert.Equal(2, repo.Locations.Store.Count);
+    }
+
+    [Fact]
+    public async Task CreateAsync_without_coordinates_has_no_location()
+    {
+        var (service, repo, _, _) = BuildService();
+
+        var dto = await service.CreateAsync(
+            ValidWrite() with { Latitude = null, Longitude = null }, CancellationToken.None);
+
+        Assert.Null(dto.LocationId);
+        Assert.Empty(repo.Locations.Store);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_with_same_coordinates_keeps_location()
+    {
+        var (service, repo, _, _) = BuildService();
+        var created = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var updated = await service.UpdateAsync(
+            created.Id, ValidWrite() with { Title = "Renamed" }, CancellationToken.None);
+
+        Assert.Equal(created.LocationId, updated.LocationId);
+        Assert.Single(repo.Locations.Store);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_moving_the_only_event_away_deletes_its_old_location()
+    {
+        var (service, repo, _, _) = BuildService();
+        var created = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var updated = await service.UpdateAsync(created.Id, WriteAt(50.07, 19.94), CancellationToken.None);
+
+        var location = Assert.Single(repo.Locations.Store.Values);
+        Assert.Equal(location.Id, updated.LocationId);
+        Assert.NotEqual(created.LocationId, updated.LocationId);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_moving_one_of_two_events_keeps_the_shared_location()
+    {
+        var (service, repo, _, _) = BuildService();
+        var moved = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+        var staying = await service.CreateAsync(WriteAt(50.0622, 19.9368), CancellationToken.None);
+
+        await service.UpdateAsync(moved.Id, WriteAt(50.07, 19.94), CancellationToken.None);
+
+        Assert.Equal(2, repo.Locations.Store.Count);
+        Assert.True(repo.Locations.Store.ContainsKey(staying.LocationId!.Value));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_removing_coordinates_detaches_and_deletes_location()
+    {
+        var (service, repo, _, _) = BuildService();
+        var created = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+
+        var updated = await service.UpdateAsync(
+            created.Id, ValidWrite() with { Latitude = null, Longitude = null }, CancellationToken.None);
+
+        Assert.Null(updated.LocationId);
+        Assert.Empty(repo.Locations.Store);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_deletes_location_only_with_its_last_event()
+    {
+        var (service, repo, _, _) = BuildService();
+        var first = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+        var second = await service.CreateAsync(WriteAt(50.0622, 19.9368), CancellationToken.None);
+
+        await service.DeleteAsync(first.Id, CancellationToken.None);
+        Assert.Single(repo.Locations.Store);
+
+        await service.DeleteAsync(second.Id, CancellationToken.None);
+        Assert.Empty(repo.Locations.Store);
+    }
+
     // ---- Test infrastructure ----------------------------------------------
 
     private static (CrimeEventService Service,
@@ -410,7 +534,7 @@ public class CrimeEventServiceTests
         var time = new TestTimeProvider(Now);
         var personRepo = new StubPersonRepository();
         var repo = new StubCrimeEventRepository();
-        var service = new CrimeEventService(repo, personRepo, time);
+        var service = new CrimeEventService(repo, personRepo, repo.Locations, time);
         return (service, repo, personRepo, time);
     }
 
@@ -434,6 +558,12 @@ public class CrimeEventServiceTests
         public List<EventPerson> PersonAssignments { get; } = new();
         public List<EventLink> Links { get; } = new();
         public List<string> Operations { get; } = new();
+        public StubLocationRepository Locations { get; }
+
+        public StubCrimeEventRepository()
+        {
+            Locations = new StubLocationRepository(this);
+        }
 
         public Task<CrimeEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
         {
@@ -614,6 +744,45 @@ public class CrimeEventServiceTests
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken)
         {
             return Task.FromResult(1);
+        }
+    }
+
+    private sealed class StubLocationRepository : ILocationRepository
+    {
+        private readonly StubCrimeEventRepository _events;
+
+        public StubLocationRepository(StubCrimeEventRepository events)
+        {
+            _events = events;
+        }
+
+        public Dictionary<Guid, Location> Store { get; } = new();
+
+        public Task<IReadOnlyList<Location>> FindInBoxAsync(GeoBox box, CancellationToken cancellationToken)
+        {
+            IReadOnlyList<Location> found = Store.Values
+                .Where(l => l.Latitude >= box.MinLatitude && l.Latitude <= box.MaxLatitude
+                    && l.Longitude >= box.MinLongitude && l.Longitude <= box.MaxLongitude)
+                .ToList();
+            return Task.FromResult(found);
+        }
+
+        public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(Store.GetValueOrDefault(id));
+
+        public Task<bool> HasOtherEventsAsync(Guid locationId, Guid exceptEventId, CancellationToken cancellationToken) =>
+            Task.FromResult(_events.Store.Values.Any(e => e.LocationId == locationId && e.Id != exceptEventId));
+
+        public Task AddAsync(Location location, CancellationToken cancellationToken)
+        {
+            Store[location.Id] = location;
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveAsync(Location location, CancellationToken cancellationToken)
+        {
+            Store.Remove(location.Id);
+            return Task.CompletedTask;
         }
     }
 }

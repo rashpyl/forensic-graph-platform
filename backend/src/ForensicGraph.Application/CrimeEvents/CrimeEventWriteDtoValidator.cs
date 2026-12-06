@@ -22,6 +22,12 @@ public sealed class CrimeEventWriteDtoValidator : AbstractValidator<CrimeEventWr
             .MaximumLength(CrimeEvent.TitleMaxLength)
             .WithMessage($"Title must be at most {CrimeEvent.TitleMaxLength} characters.");
 
+        RuleFor(x => x.EventType)
+            .NotNull()
+            .WithMessage("EventType must be provided.")
+            .IsInEnum()
+            .WithMessage("EventType is not a known event type.");
+
         RuleFor(x => x.Description)
             .MaximumLength(CrimeEvent.DescriptionMaxLength)
             .WithMessage($"Description must be at most {CrimeEvent.DescriptionMaxLength} characters.");

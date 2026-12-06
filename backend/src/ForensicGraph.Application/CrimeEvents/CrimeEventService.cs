@@ -1,6 +1,8 @@
 using ForensicGraph.Application.Common;
+using ForensicGraph.Application.Locations;
 using ForensicGraph.Application.Persons;
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using ForensicGraph.Domain.Persons;
 
 namespace ForensicGraph.Application.CrimeEvents;
@@ -9,22 +11,28 @@ namespace ForensicGraph.Application.CrimeEvents;
 /// Orchestrates crime-event use cases: list, get, create, update, delete,
 /// assign / unassign a <see cref="Person"/>, and link / unlink to another
 /// <see cref="CrimeEvent"/>. Depends only on
-/// <see cref="ICrimeEventRepository"/> / <see cref="IPersonRepository"/> for
-/// persistence and <see cref="TimeProvider"/> for server-managed timestamps.
+/// <see cref="ICrimeEventRepository"/> / <see cref="IPersonRepository"/> /
+/// <see cref="ILocationRepository"/> for persistence and <see cref="TimeProvider"/>
+/// for server-managed timestamps.
+/// Events with coordinates are kept attached to a <see cref="Location"/> by the
+/// 50 m rule; a location is deleted as soon as its last event leaves it.
 /// </summary>
 public sealed class CrimeEventService
 {
     private readonly ICrimeEventRepository _repository;
     private readonly IPersonRepository _personRepository;
+    private readonly ILocationRepository _locationRepository;
     private readonly TimeProvider _timeProvider;
 
     public CrimeEventService(
         ICrimeEventRepository repository,
         IPersonRepository personRepository,
+        ILocationRepository locationRepository,
         TimeProvider timeProvider)
     {
         _repository = repository;
         _personRepository = personRepository;
+        _locationRepository = locationRepository;
         _timeProvider = timeProvider;
     }
 
@@ -75,6 +83,7 @@ public sealed class CrimeEventService
         var entity = CrimeEvent.Create(
             id: Guid.NewGuid(),
             title: dto.Title,
+            eventType: dto.EventType ?? throw new ArgumentException("EventType must be provided.", nameof(dto)),
             description: dto.Description,
             address: dto.Address,
             occurredAt: dto.OccurredAt,
@@ -83,6 +92,7 @@ public sealed class CrimeEventService
             longitude: dto.Longitude,
             nowUtc: nowUtc);
 
+        await AttachToLocationAsync(entity, nowUtc, cancellationToken);
         await _repository.AddAsync(entity, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
         return entity.ToDto();
@@ -103,7 +113,16 @@ public sealed class CrimeEventService
         }
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var previousLocationId = entity.LocationId;
         dto.ApplyTo(entity, nowUtc);
+
+        // Update clears the location when the coordinates change; the new point may
+        // still be nearest to the old location, in which case it is kept.
+        await AttachToLocationAsync(entity, nowUtc, cancellationToken);
+        if (previousLocationId is { } oldId && oldId != entity.LocationId)
+        {
+            await RemoveLocationIfUnusedAsync(oldId, entity.Id, cancellationToken);
+        }
 
         await _repository.UpdateAsync(entity, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -116,6 +135,11 @@ public sealed class CrimeEventService
             ?? throw new NotFoundException(nameof(CrimeEvent), id);
 
         await _repository.RemoveAsync(entity, cancellationToken);
+        if (entity.LocationId is { } locationId)
+        {
+            await RemoveLocationIfUnusedAsync(locationId, entity.Id, cancellationToken);
+        }
+
         await _repository.SaveChangesAsync(cancellationToken);
     }
 
@@ -218,5 +242,44 @@ public sealed class CrimeEventService
 
         await _repository.RemoveLinkAsync(fromEventId, toEventId, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies the 50 m rule to an event that has coordinates but no location yet:
+    /// the nearest existing location within <see cref="Location.MatchRadiusMeters"/>
+    /// is reused, otherwise a new one is created at the event's coordinates.
+    /// Candidates are first narrowed by a bounding box, then measured with haversine.
+    /// </summary>
+    private async Task AttachToLocationAsync(CrimeEvent entity, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        if (entity.LocationId is not null || entity.Latitude is not { } latitude || entity.Longitude is not { } longitude)
+        {
+            return;
+        }
+
+        var box = GeoMath.BoundingBox(latitude, longitude, Location.MatchRadiusMeters);
+        var candidates = await _locationRepository.FindInBoxAsync(box, cancellationToken);
+        var location = Location.FindNearest(candidates, latitude, longitude);
+        if (location is null)
+        {
+            location = Location.Create(Guid.NewGuid(), latitude, longitude, entity.Address, nowUtc);
+            await _locationRepository.AddAsync(location, cancellationToken);
+        }
+
+        entity.AttachTo(location);
+    }
+
+    private async Task RemoveLocationIfUnusedAsync(Guid locationId, Guid leavingEventId, CancellationToken cancellationToken)
+    {
+        if (await _locationRepository.HasOtherEventsAsync(locationId, leavingEventId, cancellationToken))
+        {
+            return;
+        }
+
+        var location = await _locationRepository.GetByIdAsync(locationId, cancellationToken);
+        if (location is not null)
+        {
+            await _locationRepository.RemoveAsync(location, cancellationToken);
+        }
     }
 }

@@ -252,6 +252,7 @@ public sealed class SecurityIntegrationTests : IClassFixture<SecurityIntegration
         var response = await _s.Analyst.PostAsync("/api/events", new
         {
             title = "Audit test event",
+            eventType = "publicDisorder",
             occurredAt = DateTime.UtcNow.AddDays(-1),
             severity = 2,
         });

@@ -20,12 +20,14 @@ public static class CrimeEventMapping
         {
             Id = entity.Id,
             Title = entity.Title,
+            EventType = entity.EventType,
             Description = entity.Description,
             Address = entity.Address,
             OccurredAt = entity.OccurredAt,
             Severity = entity.Severity,
             Latitude = entity.Latitude,
             Longitude = entity.Longitude,
+            LocationId = entity.LocationId,
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
             Version = entity.Version,
@@ -89,6 +91,7 @@ public static class CrimeEventMapping
     {
         entity.Update(
             title: dto.Title,
+            eventType: dto.EventType ?? throw new ArgumentException("EventType must be provided.", nameof(dto)),
             description: dto.Description,
             address: dto.Address,
             occurredAt: dto.OccurredAt,

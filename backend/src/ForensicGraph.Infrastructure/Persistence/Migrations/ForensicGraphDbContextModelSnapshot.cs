@@ -41,9 +41,17 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<int>("EventType")
+                        .HasColumnType("int")
+                        .HasColumnName("event_type");
+
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision")
                         .HasColumnName("latitude");
+
+                    b.Property<Guid?>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
 
                     b.Property<double?>("Longitude")
                         .HasColumnType("double precision")
@@ -73,6 +81,9 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LocationId")
+                        .HasDatabaseName("ix_crime_events_location_id");
 
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_crime_events_occurred_at");
@@ -141,6 +152,41 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.ToTable("event_persons", (string)null);
                 });
 
+            modelBuilder.Entity("ForensicGraph.Domain.Locations.Location", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("latitude");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("longitude");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Latitude", "Longitude")
+                        .HasDatabaseName("ix_locations_latitude_longitude");
+
+                    b.ToTable("locations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_locations_latitude", "latitude BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_locations_longitude", "longitude BETWEEN -180 AND 180");
+                        });
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.Persons.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -196,6 +242,55 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_persons_last_first_name");
 
                     b.ToTable("persons", (string)null);
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.Persons.PersonAssociation", b =>
+                {
+                    b.Property<Guid>("PersonAId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_a_id");
+
+                    b.Property<Guid>("PersonBId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_b_id");
+
+                    b.Property<int>("Confidence")
+                        .HasColumnType("int")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("PersonAId", "PersonBId");
+
+                    b.HasIndex("PersonBId")
+                        .HasDatabaseName("ix_person_associations_person_b_id");
+
+                    b.ToTable("person_associations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_person_associations_confidence", "confidence BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_person_associations_ordered_pair", "person_a_id < person_b_id");
+                        });
                 });
 
             modelBuilder.Entity("ForensicGraph.Infrastructure.Auditing.AuditEntry", b =>
@@ -460,6 +555,14 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.CrimeEvent", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.Locations.Location", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLink", b =>
                 {
                     b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
@@ -486,6 +589,21 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.HasOne("ForensicGraph.Domain.Persons.Person", null)
                         .WithMany()
                         .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.Persons.PersonAssociation", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.Persons.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonAId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ForensicGraph.Domain.Persons.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonBId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

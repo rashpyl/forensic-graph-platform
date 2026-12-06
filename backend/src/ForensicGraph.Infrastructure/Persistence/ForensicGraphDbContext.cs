@@ -1,4 +1,5 @@
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using ForensicGraph.Domain.Persons;
 using ForensicGraph.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -10,7 +11,8 @@ namespace ForensicGraph.Infrastructure.Persistence;
 /// <summary>
 /// EF Core <see cref="DbContext"/> for the Forensic Graph platform.
 /// Exposes the investigation aggregates: <see cref="CrimeEvent"/>, <see cref="Person"/>,
-/// and the join / link entities <see cref="EventPerson"/> and <see cref="EventLink"/>,
+/// the <see cref="Location"/> node, and the join / link entities <see cref="EventPerson"/>,
+/// <see cref="EventLink"/> and <see cref="PersonAssociation"/>,
 /// plus the ASP.NET Core Identity tables (users, roles, claims) so that accounts
 /// live in the same database and transaction scope as the data they change.
 /// </summary>
@@ -26,6 +28,8 @@ public sealed class ForensicGraphDbContext
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<EventPerson> EventPersons => Set<EventPerson>();
     public DbSet<EventLink> EventLinks => Set<EventLink>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<PersonAssociation> PersonAssociations => Set<PersonAssociation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

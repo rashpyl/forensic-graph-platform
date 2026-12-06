@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ForensicGraph.Application.Security;
 using ForensicGraph.Domain.CrimeEvents;
+using ForensicGraph.Domain.Locations;
 using ForensicGraph.Domain.Persons;
 using ForensicGraph.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -177,6 +178,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         Person => nameof(Person),
         EventPerson => nameof(EventPerson),
         EventLink => nameof(EventLink),
+        Location => nameof(Location),
+        PersonAssociation => nameof(PersonAssociation),
         AppUser => "User",
         IdentityUserRole<Guid> => "UserRole",
         _ => null,
