@@ -16,6 +16,17 @@ export function formatDateTimeEU(iso: string): string {
   return `${dd}.${mm}.${yyyy} ${hh}:${min}`
 }
 
+/** Date part of {@link formatDateTimeEU}: dd.MM.yyyy. */
+export function formatDateEU(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) {
+    return iso
+  }
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  return `${dd}.${mm}.${d.getFullYear()}`
+}
+
 /**
  * Converts a browser <c>&lt;input type="datetime-local"&gt;</c> value
  * (local time, no timezone) into the ISO-8601 UTC string the backend

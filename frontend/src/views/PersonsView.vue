@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { usePersonsStore } from '@/stores/persons'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatApiError } from '@/services/apiError'
+import PersonAssociations from '@/components/PersonAssociations.vue'
 import type { PersonDto } from '@/types/api'
 
 /**
  * Secondary page listing every known person, with a client-side search box.
  * The map is the primary UX; this page exists so the user can browse and
  * groom the person catalogue without going through an event assignment.
+ * Clicking a name expands the row with the person's associations and,
+ * for editors, the delete action.
  */
 
 const personsStore = usePersonsStore()
@@ -21,6 +24,11 @@ const { persons, isLoading, error } = storeToRefs(personsStore)
 
 const query = ref('')
 const deleteError = ref<string | null>(null)
+const expanded = ref(new Set<string>())
+/** Per-person counter; bumping it makes that person's association list reload. */
+const refreshKeys = ref<Record<string, number>>({})
+const confirmingDeleteId = ref<string | null>(null)
+const isDeleting = ref(false)
 
 const filtered = computed<PersonDto[]>(() => {
   const q = query.value.trim().toLowerCase()
@@ -44,16 +52,51 @@ onMounted(async () => {
   }
 })
 
+function toggle(id: string): void {
+  if (expanded.value.has(id)) {
+    expanded.value.delete(id)
+    if (confirmingDeleteId.value === id) confirmingDeleteId.value = null
+  } else {
+    expanded.value.add(id)
+  }
+}
+
+function refreshAssociations(ids: string[]): void {
+  for (const id of ids) {
+    refreshKeys.value[id] = (refreshKeys.value[id] ?? 0) + 1
+  }
+}
+
+/** Expands the given person's row and scrolls to it, clearing a filter that hides it. */
+async function openPerson(id: string): Promise<void> {
+  if (!persons.value.some((p) => p.id === id)) {
+    try {
+      await personsStore.fetchAll()
+    } catch {
+      return
+    }
+  }
+  if (!filtered.value.some((p) => p.id === id)) {
+    query.value = ''
+  }
+  expanded.value.add(id)
+  await nextTick()
+  document.getElementById(`person-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 async function remove(p: PersonDto) {
-  const ok = window.confirm(
-    `Delete "${p.firstName} ${p.lastName}"?\n\nAny event assignments referring to this person will be removed by cascade.`,
-  )
-  if (!ok) return
+  isDeleting.value = true
   deleteError.value = null
   try {
     await personsStore.remove(p.id)
+    confirmingDeleteId.value = null
+    expanded.value.delete(p.id)
+    // Associations with the deleted person disappear from the other open rows.
+    refreshAssociations([...expanded.value])
   } catch (err) {
     deleteError.value = formatApiError(err)
+  } finally {
+    isDeleting.value = false
   }
 }
 </script>
@@ -92,33 +135,71 @@ async function remove(p: PersonDto) {
             <th>Citizenships</th>
             <th>Passports</th>
             <th>Phones</th>
-            <th v-if="canEdit" class="actions-col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="p in filtered" :key="p.id">
-            <td class="name-cell">
-              <span class="full-name">{{ p.firstName }} {{ p.lastName }}</span>
-              <span v-if="p.physicalDescription" class="physical">{{ p.physicalDescription }}</span>
-            </td>
-            <td>
-              <span v-for="c in p.citizenships" :key="c" class="chip">{{ c }}</span>
-              <span v-if="!p.citizenships.length" class="empty">—</span>
-            </td>
-            <td>
-              <span v-for="n in p.passportNumbers" :key="n" class="chip mono">{{ n }}</span>
-              <span v-if="!p.passportNumbers.length" class="empty">—</span>
-            </td>
-            <td>
-              <span v-for="n in p.phones" :key="n" class="chip mono">{{ n }}</span>
-              <span v-if="!p.phones.length" class="empty">—</span>
-            </td>
-            <td v-if="canEdit" class="actions-col">
-              <button class="icon-btn danger" @click="remove(p)" title="Delete person">✕</button>
-            </td>
-          </tr>
+          <template v-for="p in filtered" :key="p.id">
+            <tr :id="`person-${p.id}`" :class="{ 'is-expanded': expanded.has(p.id) }">
+              <td class="name-cell">
+                <button
+                  class="name-toggle"
+                  :aria-expanded="expanded.has(p.id)"
+                  @click="toggle(p.id)"
+                >
+                  <span class="chevron">{{ expanded.has(p.id) ? '▾' : '▸' }}</span>
+                  <span class="full-name">{{ p.firstName }} {{ p.lastName }}</span>
+                </button>
+                <span v-if="p.physicalDescription" class="physical">{{ p.physicalDescription }}</span>
+              </td>
+              <td>
+                <span v-for="c in p.citizenships" :key="c" class="chip">{{ c }}</span>
+                <span v-if="!p.citizenships.length" class="empty">—</span>
+              </td>
+              <td>
+                <span v-for="n in p.passportNumbers" :key="n" class="chip mono">{{ n }}</span>
+                <span v-if="!p.passportNumbers.length" class="empty">—</span>
+              </td>
+              <td>
+                <span v-for="n in p.phones" :key="n" class="chip mono">{{ n }}</span>
+                <span v-if="!p.phones.length" class="empty">—</span>
+              </td>
+            </tr>
+            <tr v-if="expanded.has(p.id)" class="detail-row">
+              <td colspan="4">
+                <div class="detail">
+                  <PersonAssociations
+                    :person-id="p.id"
+                    :refresh-key="refreshKeys[p.id] ?? 0"
+                    @open-person="openPerson"
+                    @changed="refreshAssociations"
+                  />
+
+                  <!-- Reserved for the future "Possible associations" block (AI suggestions). -->
+
+                  <section v-if="canEdit" class="danger-zone">
+                    <h3 class="block-title danger">Danger zone</h3>
+                    <div v-if="confirmingDeleteId === p.id" class="confirm">
+                      <span>
+                        Delete {{ p.firstName }} {{ p.lastName }}? Their event assignments and
+                        associations will be removed as well.
+                      </span>
+                      <button class="btn small danger" :disabled="isDeleting" @click="remove(p)">
+                        {{ isDeleting ? 'Deleting…' : 'Delete' }}
+                      </button>
+                      <button class="btn small" :disabled="isDeleting" @click="confirmingDeleteId = null">
+                        Cancel
+                      </button>
+                    </div>
+                    <button v-else class="btn small danger" @click="confirmingDeleteId = p.id">
+                      Delete person
+                    </button>
+                  </section>
+                </div>
+              </td>
+            </tr>
+          </template>
           <tr v-if="!filtered.length">
-            <td :colspan="canEdit ? 5 : 4" class="empty-row">No persons match the current filter.</td>
+            <td colspan="4" class="empty-row">No persons match the current filter.</td>
           </tr>
         </tbody>
       </table>
@@ -227,15 +308,68 @@ async function remove(p: PersonDto) {
   border-bottom: none;
 }
 
-.persons-table tbody tr:hover {
+.persons-table tbody tr:hover,
+.persons-table tbody tr.is-expanded {
   background: #232735;
 }
 
-.name-cell {
+.persons-table tbody tr.detail-row,
+.persons-table tbody tr.detail-row:hover {
+  background: #1a1d27;
+}
+
+.detail {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 20px;
+  padding: 4px 0 8px 22px;
 }
+
+.name-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.name-toggle:hover .full-name { color: #a5b4fc; }
+
+.chevron {
+  color: #94a3b8;
+  width: 10px;
+  font-size: 0.75rem;
+}
+
+.block-title {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #a5b4fc;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.block-title.danger { color: #f87171; }
+
+.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(153, 27, 27, 0.25);
+  border: 1px solid #ef4444;
+  color: #fecaca;
+}
+
 
 .full-name {
   font-weight: 600;
@@ -243,6 +377,8 @@ async function remove(p: PersonDto) {
 }
 
 .physical {
+  display: block;
+  margin: 3px 0 0 16px;
   color: #94a3b8;
   font-size: 0.75rem;
   line-height: 1.3;
@@ -274,24 +410,6 @@ async function remove(p: PersonDto) {
   padding: 24px !important;
 }
 
-.actions-col { width: 60px; text-align: center; }
-
-.icon-btn {
-  background: transparent;
-  border: 1px solid #2d3148;
-  color: #94a3b8;
-  cursor: pointer;
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-}
-
-.icon-btn.danger:hover {
-  background: #7f1d1d;
-  color: #fecaca;
-  border-color: #ef4444;
-}
 
 .btn {
   padding: 8px 14px;
@@ -307,4 +425,8 @@ async function remove(p: PersonDto) {
 .btn.primary { background: #6366f1; color: white; }
 .btn.primary:hover { background: #4f46e5; }
 .btn-icon { font-size: 0.95rem; line-height: 1; }
+.btn.small { padding: 4px 10px; font-size: 0.8rem; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.danger { background: #dc2626; color: white; border-color: #b91c1c; }
+.btn.danger:hover:not(:disabled) { background: #b91c1c; }
 </style>

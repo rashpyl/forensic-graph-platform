@@ -96,6 +96,56 @@ export interface PersonWriteDto {
   version?: number
 }
 
+/** Kind of relationship between two persons; mirrors the backend AssociationType enum. */
+export type AssociationType =
+  | 'family'
+  | 'partner'
+  | 'friend'
+  | 'accomplice'
+  | 'businessContact'
+  | 'phoneContact'
+  | 'other'
+
+/** An undirected person ↔ person association, seen from one of the two persons. */
+export interface PersonAssociationDto {
+  otherPersonId: string
+  otherPersonName: string
+  type: AssociationType
+  /** 1 (unconfirmed lead) to 5 (confirmed). */
+  confidence: number
+  note?: string | null
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+export interface PersonAssociationWriteDto {
+  /** Required on create; the pair cannot be changed later. */
+  otherPersonId?: string
+  type: AssociationType
+  confidence: number
+  note?: string | null
+  /** On update, the version last read; a mismatch is rejected with 409. */
+  version?: number
+}
+
+export interface LocationEventDto {
+  id: string
+  title: string
+  eventType: EventType
+  occurredAt: string
+  severity: number
+}
+
+/** A place shared by events within 50 m of each other, with its events newest first. */
+export interface LocationDto {
+  id: string
+  latitude: number
+  longitude: number
+  address?: string | null
+  events: LocationEventDto[]
+}
+
 export interface PagedResult<T> {
   items: T[]
   totalCount: number

@@ -1,6 +1,8 @@
 import apiClient from './apiClient'
 import type {
   PagedResult,
+  PersonAssociationDto,
+  PersonAssociationWriteDto,
   PersonDto,
   PersonListQuery,
   PersonWriteDto,
@@ -9,6 +11,7 @@ import type {
 /**
  * Thin wrapper around the /api/persons surface.
  * <c>list({ q })</c> doubles as the autocomplete backend for the map UI.
+ * Associations are addressed by the other person's id, in either direction.
  */
 export const personsApi = {
   async list(query: PersonListQuery = {}): Promise<PagedResult<PersonDto>> {
@@ -35,5 +38,31 @@ export const personsApi = {
 
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/api/persons/${id}`)
+  },
+
+  async listAssociations(id: string): Promise<PersonAssociationDto[]> {
+    const { data } = await apiClient.get<PersonAssociationDto[]>(`/api/persons/${id}/associations`)
+    return data
+  },
+
+  async addAssociation(id: string, body: PersonAssociationWriteDto): Promise<PersonAssociationDto> {
+    const { data } = await apiClient.post<PersonAssociationDto>(`/api/persons/${id}/associations`, body)
+    return data
+  },
+
+  async updateAssociation(
+    id: string,
+    otherId: string,
+    body: PersonAssociationWriteDto,
+  ): Promise<PersonAssociationDto> {
+    const { data } = await apiClient.put<PersonAssociationDto>(
+      `/api/persons/${id}/associations/${otherId}`,
+      body,
+    )
+    return data
+  },
+
+  async removeAssociation(id: string, otherId: string): Promise<void> {
+    await apiClient.delete(`/api/persons/${id}/associations/${otherId}`)
   },
 }
