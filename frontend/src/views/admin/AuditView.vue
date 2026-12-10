@@ -10,7 +10,22 @@ import type { AuditEntryDto } from '@/types/api'
  * with old and new values. Sensitive values arrive already masked from the server.
  */
 const PAGE_SIZE = 50
-const ENTITY_TYPES = ['', 'CrimeEvent', 'Person', 'EventPerson', 'EventLink', 'User', 'UserRole']
+/** Record types the server audits, with readable labels; '' means no filter. */
+const ENTITY_TYPES: { value: string; label: string }[] = [
+  { value: '', label: 'All record types' },
+  { value: 'CrimeEvent', label: 'Event' },
+  { value: 'Person', label: 'Person' },
+  { value: 'EventPerson', label: 'Event ↔ person' },
+  { value: 'EventLink', label: 'Event link' },
+  { value: 'Location', label: 'Place' },
+  { value: 'PersonAssociation', label: 'Person ↔ person' },
+  { value: 'User', label: 'User' },
+  { value: 'UserRole', label: 'User role' },
+]
+
+function labelForEntityType(type: string): string {
+  return ENTITY_TYPES.find((t) => t.value === type)?.label ?? type
+}
 
 const entries = ref<AuditEntryDto[]>([])
 const total = ref(0)
@@ -90,7 +105,7 @@ onMounted(load)
 
     <form class="filters" @submit.prevent="applyFilters">
       <select v-model="entityType" @change="applyFilters">
-        <option v-for="t in ENTITY_TYPES" :key="t" :value="t">{{ t || 'All record types' }}</option>
+        <option v-for="t in ENTITY_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
       </select>
       <input v-model="entityId" type="search" placeholder="Record id" class="id-input" />
       <button class="btn">Filter</button>
@@ -117,7 +132,7 @@ onMounted(load)
               <td>{{ e.userName }}</td>
               <td><span class="action" :data-action="e.action">{{ e.action }}</span></td>
               <td>
-                <div>{{ e.entityType }}</div>
+                <div :title="e.entityType">{{ labelForEntityType(e.entityType) }}</div>
                 <div class="muted mono">{{ e.entityId }}</div>
               </td>
               <td class="muted">{{ summary(e) }} <span class="chev">{{ expanded.has(e.id) ? '▾' : '▸' }}</span></td>

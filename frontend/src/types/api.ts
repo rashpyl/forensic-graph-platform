@@ -160,6 +160,8 @@ export interface CrimeEventListQuery {
   to?: string
   minSeverity?: number
   maxSeverity?: number
+  /** Only these types; sent as repeated <c>types=</c> parameters. */
+  types?: EventType[]
 }
 
 export interface PersonListQuery {

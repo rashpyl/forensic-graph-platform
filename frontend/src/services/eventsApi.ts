@@ -15,6 +15,8 @@ export const eventsApi = {
   async list(query: CrimeEventListQuery = {}): Promise<PagedResult<CrimeEventDto>> {
     const { data } = await apiClient.get<PagedResult<CrimeEventDto>>('/api/events', {
       params: query,
+      // ASP.NET binds arrays from repeated keys (types=a&types=b), not types[]=a.
+      paramsSerializer: { indexes: null },
     })
     return data
   },
