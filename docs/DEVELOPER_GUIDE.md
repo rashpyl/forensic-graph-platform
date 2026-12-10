@@ -97,6 +97,23 @@ Services check foreign keys and uniqueness before saving, so the database only
 reports those violations when two requests change the same rows at once — for
 example two analysts associating the same pair of persons simultaneously.
 
+**Endpoints added for places and associations:**
+
+| Method | Path | Access | Response |
+|--------|------|--------|----------|
+| GET    | `/api/events?types=theft&types=fraud` | signed in | events of any of the given types; no `types` = all |
+| GET    | `/api/locations/{id}` | signed in | `LocationDto` with its events, newest first; 404 if missing |
+| GET    | `/api/persons/{id}/associations` | signed in | `PersonAssociationDto[]`, strongest confidence first |
+| POST   | `/api/persons/{id}/associations` | `CanEdit` | 201 + DTO; 404 unknown person, 409 self or existing pair |
+| PUT    | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 200 + DTO; 409 on a stale `version` |
+| DELETE | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 204; 404 if the pair is not associated |
+
+`types` is a repeated query key (`types=a&types=b`), not `types[]=`.
+`LocationsController` is read-only: locations are created and removed only
+by `CrimeEventService` (section 3.7). An association DTO is always seen from
+the person in the URL: `otherPersonId` and `otherPersonName` describe the
+other side, whichever of the two is stored as `person_a_id`.
+
 ---
 
 ## 3. Key backend conventions
@@ -132,7 +149,11 @@ segment — the URL should read naturally when eyeballing logs:
 ```
 DELETE /api/events/{eventId}/persons/{personId}?role=Victim
 DELETE /api/events/{eventId}/links/{toEventId}
+PUT    /api/persons/{personId}/associations/{otherPersonId}
 ```
+
+The association routes accept the two ids in either order;
+`PersonAssociation.OrderPair` maps them to the stored pair.
 
 ### 3.4 Configuration
 The Postgres connection string is intentionally required. If it is
@@ -222,6 +243,13 @@ self-association impossible. `Guid.CompareTo` orders ids the same way as
 PostgreSQL compares `uuid` values; an integration test checks this.
 Deleting a person deletes their associations.
 
+`PersonAssociationService` checks that both persons exist, rejects a
+self-association and an existing pair (in either order) with 409, and on
+update changes only the type, confidence and note via
+`PersonAssociation.Update`, comparing the row version first. The audit
+entry's `EntityId` is `"{personAId}/{personBId}"`; `AuditLogReader` finds it
+when filtering by either person's id.
+
 ---
 
 ## 4. Frontend architecture
@@ -232,12 +260,14 @@ navigation, Leaflet for the map, Axios for HTTP.
 ### 4.1 Layers
 - **`types/api.ts`** is the single source of truth for the wire shapes.
   Components never invent their own event/person types.
-- **`services/`** wraps `axios` per resource (`eventsApi`, `personsApi`).
-  This layer knows about URLs and status codes.
+- **`services/`** wraps `axios` per resource (`eventsApi`, `personsApi`,
+  `locationsApi`, …). This layer knows about URLs and status codes.
+  `apiError.ts` turns errors into messages (`formatApiError`) and detects
+  409 (`isConflict`).
 - **`stores/`** owns state and calls services. One store per domain area
   (`events`, `persons`, plus `ui` for cross-cutting UI flags).
 - **`composables/`** for reactive helpers reusable across views
-  (`useSeverity`, `useEventType`, `useDateTime`).
+  (`useSeverity`, `useEventType`, `useAssociationType`, `useDateTime`).
 - **`components/`** are dumb UIs bound to stores; they don't call axios
   directly.
 - **`views/`** are route-level entry points that compose components.
@@ -245,16 +275,43 @@ navigation, Leaflet for the map, Axios for HTTP.
 ### 4.2 State sync pattern
 Every mutation on `stores/events.ts` that changes the currently-selected
 event calls `refreshSelected()` afterwards, so `EventDetailPanel`'s
-persons and links stay accurate without prop-drilling.
+persons and links stay accurate without prop-drilling. `update()` also
+replaces the event in the loaded list, so its marker moves or recolours
+without reloading the map.
 
-### 4.3 Formatting
+Data that only one component shows is loaded by that component, not by a
+store: `EventDetailPanel` fetches the event's place with `locationsApi`
+and `PersonAssociations.vue` (in the expanded row of `PersonsView`) loads
+and edits one person's associations. `PersonsView` bumps a per-person key
+to reload an expanded list after a change made elsewhere.
+
+### 4.3 Editing and conflicts
+`NewEventDialog` and `NewPersonDialog` create and edit. The `ui` store
+opens them in edit mode with `openEditEventDialog(event)` /
+`openEditPersonDialog(person)`, which set `editingEvent` / `editingPerson`;
+closing the dialog clears them. Edit mode pre-fills the form and sends the
+loaded `version` with the PUT. On a 409 (`isConflict`) the dialog keeps the
+user's input and offers *Load latest version*, which reloads the record and
+its new `version`. Inline association editing follows the same pattern.
+
+The UI never uses `window.confirm`: destructive actions show an inline
+confirmation with **Delete**/**Remove** and **Cancel**.
+
+### 4.4 Map type filter
+`MapView` filters the already loaded events on the client; the API filter
+(`types` in `CrimeEventListQuery`) is available but not used by the map.
+The selection is stored in `localStorage` under `fg.map.eventTypes`
+(inside `try/catch`, so private mode still works); an empty selection
+means all types.
+
+### 4.5 Formatting
 - Dates displayed in the UI use the `useDateTime` composable which
   formats to European `dd.MM.yyyy HH:mm` in local time.
 - Datetimes sent to the API are converted local → ISO-8601 UTC by the
   same composable. Never `.toISOString()` a naïve string.
 - Severity 1–5 maps to a fixed green→red palette in `useSeverity`.
 
-### 4.4 API base URL and authentication
+### 4.6 API base URL and authentication
 In development the Vite dev server forwards `/api` to the backend on
 port 8080 (`vite.config.ts`), so `VITE_API_BASE_URL` in `.env.development`
 is empty and requests go to the same origin. Set it to a full URL only if
@@ -454,8 +511,6 @@ python3 -m http.server 8000
   auth is a diploma-scope extension, not annual-project scope.
 - **No refresh tokens / audit logs / row-level security.** Same reason.
 - **No frontend tests.** Only the type-checked build gates the frontend.
-- **No optimistic concurrency.** Two simultaneous edits to the same
-  event overwrite each other last-write-wins.
 - **CORS is single-origin.** Only `http://localhost:5173` is allowed.
 - **Location race.** Two events created at the same moment, a few metres
   apart and with no location nearby, can each create their own location.

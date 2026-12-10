@@ -52,6 +52,19 @@ Three navbar actions are always available:
   address, type and severity.
 - **Click a marker** to open the full detail panel on the right.
 
+### Filtering the map by type
+
+The **Event type** box in the top right corner lists all ten event types,
+each with the number of events of that type on the map.
+
+- Click a type to show only events of that type. Click more types to add
+  them; click a selected type again to remove it.
+- **All** removes the filter. Selecting every type is the same as *All*.
+- *Showing X of Y events* under the chips tells you how many pins the
+  filter leaves on the map.
+- The filter only hides pins; it changes no data. Your browser remembers
+  the choice, so it is still applied after you reload the page.
+
 ---
 
 ## 3. Creating a new event
@@ -79,7 +92,8 @@ Three navbar actions are always available:
 
 Events less than 50 m apart are treated as the same place: the new event
 joins the closest existing place within 50 m, or becomes the first event of
-a new place. The event keeps its exact pin either way.
+a new place. The event keeps its exact pin either way. See
+[4.2 Places](#42-places).
 
 **To cancel** location-picking press `Esc` or click *cancel* in the banner.
 
@@ -87,15 +101,51 @@ a new place. The event keeps its exact pin either way.
 
 ## 4. Working with an event's detail panel
 
-Clicking any marker slides a panel in from the right with four sections:
+Clicking any marker opens the event's detail panel with four sections:
+summary, persons, linked events and danger zone.
 
 ![Event detail panel.](./images/user-guide/3.png)
 
-### 4.1 Summary
-Title, severity chip, type, address, occurred-at (formatted `dd.mm.yyyy HH:mm`
-in your local time zone), and description.
+Viewers see the same panel without the editing controls (**✎ Edit**, the
+add and ✕ buttons and the danger zone).
 
-### 4.2 Persons
+### 4.1 Summary
+Title, severity chip, type, occurred-at (formatted `dd.mm.yyyy HH:mm`
+in your local time zone), address, coordinates, place and description.
+
+### 4.2 Places
+A *place* groups events that happened at the same spot: every event with
+coordinates belongs to the place within 50 m of it. Each event still keeps
+its own exact pin. A new event joins the nearest place within 50 m; if
+there is none, a new place starts at the event's pin. A place stays where
+its first event was, so all its events are within 50 m of that point.
+
+The **Place** row of the summary shows the place's address and:
+
+- *N events at this place* — click it to list the other events there with
+  their type, date and severity colour. Click one to open it in the panel.
+- *Only this event* — no other event has happened at this place.
+- *—* — the event has no coordinates, so it belongs to no place.
+
+When an event moves (see [4.3](#43-editing-an-event)) it joins a place
+near its new position, and a place left without events disappears. Both
+are recorded in the audit log.
+
+### 4.3 Editing an event
+Click **✎ Edit** in the panel header. The event dialog opens with every
+field filled in, including the type and the coordinates. Change what you
+need and click **Save**; the panel and the pin update immediately.
+
+- **Coordinates** are latitude and longitude in decimal degrees. Change
+  them to move the pin; leave both empty to remove the coordinates.
+- **Type** — events from before types existed got one guessed from their
+  title, and *Other* when no keyword matched. Correct them here.
+- **Someone else saved first.** If another user changed the event after
+  you opened the dialog, saving shows *Someone changed this event in the
+  meantime* and nothing is overwritten. Click **Load latest version** to
+  see their changes, apply yours again and save.
+
+### 4.4 Persons
 The list of persons already attached to this event, each with their role.
 
 ![Attaching a person to an event.](./images/user-guide/4.png)
@@ -116,7 +166,7 @@ the person record itself is preserved.
 Open **👤 New Person** in the navbar, create them, then return to the
 event and add them via the autocomplete.
 
-### 4.3 Linked events
+### 4.5 Linked events
 Events another officer (or you) has manually marked as related.
 
 ![Linked events section.](./images/user-guide/5.png)
@@ -133,9 +183,9 @@ Links are directional in the database (they have a "from" and a "to"),
 but the detail panel shows the connection on both events — open either
 event and the peer appears in its **Linked events** list.
 
-### 4.4 Danger zone
-Deletes the event permanently. A confirmation prompt appears first.
-Deletion cascades — all person-attachments and links referring to this
+### 4.6 Danger zone
+Deletes the event permanently. Click **Delete event**, then confirm with
+**Delete** in the box that appears (or **Cancel**). Deletion cascades — all person-attachments and links referring to this
 event are removed automatically, but the persons themselves survive.
 
 **Close the panel** with the ✕ in its header or by clicking a different
@@ -156,9 +206,55 @@ Navigate via the **Persons** link in the navbar.
   passport number, and phone as you type.
 - The counter next to the search shows how many rows match the filter
   out of the total.
-- The **✕** at the end of each row deletes the person after a
-  confirmation. This cascades: every event assignment referencing that
-  person is removed as well.
+- **Click a name** (▸) to expand the row. The expanded row shows the
+  person's associations and, for Analysts and Admins, **✎ Edit person**
+  and the **Danger zone**. Click the name again (▾) to collapse it.
+- **Delete person** in the danger zone removes the person after you
+  confirm with **Delete**. This cascades: the person's event assignments
+  and associations are removed as well.
+
+### Associations between persons
+
+An association records that two persons know each other. It has the same
+meaning from both sides, so it appears in the expanded row of both persons.
+
+Each association shows:
+
+| Item       | Meaning                                                        |
+|------------|----------------------------------------------------------------|
+| Name       | The other person. Click it to jump to their row (the search filter is cleared if it hides them). |
+| Type       | Family, partner, friend, accomplice, business contact, phone contact or other. |
+| Confidence | 1 to 5 dots: 1 *Unconfirmed lead*, 2 *Weak*, 3 *Probable*, 4 *Strong*, 5 *Confirmed*. |
+| Note       | Optional, max 500 characters — e.g. where the link comes from. |
+| Date       | When the association was recorded. Hover it for the time of the last change. |
+
+The list is sorted by confidence, strongest first. *No known associations.*
+means none has been recorded yet.
+
+**Add an association** (Analyst, Admin)
+1. Type part of the other person's name under *Add association* and pick
+   them from the suggestions. The person themselves and persons already
+   associated with them are not offered.
+2. Choose the type and the confidence (*3 — Probable* by default) and
+   optionally write a note.
+3. Click **Add**.
+
+**Change** an association with ✎: edit the type, confidence or note in
+place and click **Save**. The two persons cannot be changed — remove the
+association and add a new one instead. If someone else changed it after
+you started, you see *Someone changed this association in the meantime*;
+click **Load latest version** and edit again.
+
+**Remove** an association with ✕ and confirm with **Remove**.
+
+Viewers see the associations but cannot change them.
+
+### Editing a person
+
+Click **✎ Edit person** in the expanded row. The person dialog opens with
+the current values; change them and click **Save**. The rules are the same
+as when creating a person (below). As with events, if someone else saved
+the person in the meantime you are asked to **Load latest version** first.
 
 ### Creating a person
 
@@ -214,4 +310,9 @@ inserts the demo data automatically.
   off — fix it in your OS settings.
 
 **"I created an event but the pin is in the wrong spot."**
-- The coordinates are captured the moment you click the map — the dialog only shows them, it doesn't let you edit them. Delete the event in the Danger zone and create it again, this time clicking the correct spot.
+- Open the event, click **✎ Edit** and correct the latitude and longitude.
+  The event moves to the place at its new position (see [4.2 Places](#42-places)).
+
+**"Saving says someone changed it in the meantime."**
+- Another user saved the same record after you opened it. Nothing was
+  overwritten. Click **Load latest version**, redo your change and save.
