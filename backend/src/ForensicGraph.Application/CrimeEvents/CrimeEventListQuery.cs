@@ -1,3 +1,5 @@
+using ForensicGraph.Domain.CrimeEvents;
+
 namespace ForensicGraph.Application.CrimeEvents;
 
 /// <summary>
@@ -17,6 +19,12 @@ public sealed record CrimeEventListQuery
     public DateTime? To { get; init; }
     public int? MinSeverity { get; init; }
     public int? MaxSeverity { get; init; }
+
+    /// <summary>
+    /// Only events of these types (<c>?types=theft&amp;types=fraud</c>).
+    /// Missing or empty means all types.
+    /// </summary>
+    public IReadOnlyList<EventType>? Types { get; init; }
 
     /// <summary>
     /// Returns a copy of this query with <see cref="Page"/> and <see cref="PageSize"/>

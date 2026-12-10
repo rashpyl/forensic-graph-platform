@@ -34,3 +34,11 @@ export function formatApiError(err: unknown): string {
   if (data?.title) return data.title
   return err.message
 }
+
+/**
+ * True when the server rejected a write because the record changed since it was
+ * read (stale version) or another request changed the same data at once.
+ */
+export function isConflict(err: unknown): boolean {
+  return axios.isAxiosError(err) && err.response?.status === 409
+}

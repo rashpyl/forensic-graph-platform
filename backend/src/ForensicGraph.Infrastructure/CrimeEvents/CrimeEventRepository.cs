@@ -59,6 +59,12 @@ public sealed class CrimeEventRepository : ICrimeEventRepository
             q = q.Where(e => e.Severity <= query.MaxSeverity.Value);
         }
 
+        if (query.Types is { Count: > 0 })
+        {
+            var types = query.Types.Distinct().ToArray();
+            q = q.Where(e => types.Contains(e.EventType));
+        }
+
         var total = await q.CountAsync(cancellationToken);
 
         var items = await q

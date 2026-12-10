@@ -523,6 +523,30 @@ public class CrimeEventServiceTests
         Assert.Empty(repo.Locations.Store);
     }
 
+    [Fact]
+    public async Task LocationService_returns_events_20_m_apart_together_newest_first()
+    {
+        var (service, repo, _, _) = BuildService();
+        var older = await service.CreateAsync(ValidWrite(Now.AddDays(-3)), CancellationToken.None);
+        var newer = await service.CreateAsync(
+            WriteAt(50.06208, 19.9368) with { OccurredAt = Now.AddDays(-1) }, CancellationToken.None);
+
+        var location = await new LocationService(repo.Locations).GetAsync(older.LocationId!.Value, CancellationToken.None);
+
+        Assert.Equal(older.LocationId, newer.LocationId);
+        Assert.Equal(new[] { newer.Id, older.Id }, location.Events.Select(e => e.Id));
+        Assert.Equal(EventType.Burglary, location.Events[0].EventType);
+    }
+
+    [Fact]
+    public async Task LocationService_throws_NotFound_for_unknown_id()
+    {
+        var (_, repo, _, _) = BuildService();
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => new LocationService(repo.Locations).GetAsync(Guid.NewGuid(), CancellationToken.None));
+    }
+
     // ---- Test infrastructure ----------------------------------------------
 
     private static (CrimeEventService Service,
@@ -769,6 +793,19 @@ public class CrimeEventServiceTests
 
         public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Store.GetValueOrDefault(id));
+
+        public Task<(Location Location, IReadOnlyList<CrimeEvent> Events)?> GetWithEventsAsync(
+            Guid id,
+            CancellationToken cancellationToken)
+        {
+            if (!Store.TryGetValue(id, out var location))
+            {
+                return Task.FromResult<(Location, IReadOnlyList<CrimeEvent>)?>(null);
+            }
+
+            IReadOnlyList<CrimeEvent> events = _events.Store.Values.Where(e => e.LocationId == id).ToList();
+            return Task.FromResult<(Location, IReadOnlyList<CrimeEvent>)?>((location, events));
+        }
 
         public Task<bool> HasOtherEventsAsync(Guid locationId, Guid exceptEventId, CancellationToken cancellationToken) =>
             Task.FromResult(_events.Store.Values.Any(e => e.LocationId == locationId && e.Id != exceptEventId));

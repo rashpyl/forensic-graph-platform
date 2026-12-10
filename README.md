@@ -93,8 +93,11 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
 - Sign in. Analyst or Admin to change data, Viewer to see the read-only experience.
 - Map opens at `/`. Zoom / pan to see clustered severity-coloured markers.
 - **+ New Event** → click a spot on the map → fill the dialog.
-- Click any marker to open the right-side detail panel (assign persons, link related events, delete).
-- **Persons** in the navbar opens the searchable person catalogue.
+- **Event type** chips in the top right filter the map by type.
+- Click any marker to open the detail panel (edit, see other events at the same place, assign
+  persons, link related events, delete).
+- **Persons** in the navbar opens the searchable person catalogue; click a name to see and edit
+  the person's associations with other persons.
 - **New Person** opens the create-person dialog from anywhere.
 - **About** shows a short summary of the project.
 - As Admin: **Users** manages accounts and roles, **Audit log** shows who changed what and when.

@@ -5,9 +5,10 @@ import type { PersonDto, PersonWriteDto } from '@/types/api'
 
 /**
  * Pinia store for the person feature. Kept intentionally minimal for the map
- * MVP: the store only exposes a fetch-all, an autocomplete search, and a
- * create call. Persons are cross-cutting — victim in one event, witness in
- * another — so we do not tie the store lifetime to a specific event.
+ * MVP: the store only exposes a fetch-all, an autocomplete search, and
+ * create / update / delete calls. Persons are cross-cutting — victim in one
+ * event, witness in another — so we do not tie the store lifetime to a
+ * specific event.
  */
 export const usePersonsStore = defineStore('persons', () => {
   const persons = ref<PersonDto[]>([])
@@ -39,6 +40,16 @@ export const usePersonsStore = defineStore('persons', () => {
     return created
   }
 
+  /** PUT with the version in <paramref name="body"/>; a stale version is rejected with 409. */
+  async function update(id: string, body: PersonWriteDto): Promise<PersonDto> {
+    const updated = await personsApi.update(id, body)
+    const index = persons.value.findIndex((p) => p.id === id)
+    if (index >= 0) {
+      persons.value.splice(index, 1, updated)
+    }
+    return updated
+  }
+
   async function remove(id: string): Promise<void> {
     await personsApi.remove(id)
     persons.value = persons.value.filter((p) => p.id !== id)
@@ -51,6 +62,7 @@ export const usePersonsStore = defineStore('persons', () => {
     fetchAll,
     search,
     create,
+    update,
     remove,
   }
 })

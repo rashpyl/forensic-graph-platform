@@ -1,4 +1,5 @@
 using ForensicGraph.Application.Locations;
+using ForensicGraph.Domain.CrimeEvents;
 using ForensicGraph.Domain.Locations;
 using ForensicGraph.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,23 @@ public sealed class LocationRepository : ILocationRepository
     public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         return _db.Locations.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
+    }
+
+    public async Task<(Location Location, IReadOnlyList<CrimeEvent> Events)?> GetWithEventsAsync(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var location = await _db.Locations.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
+        if (location is null)
+        {
+            return null;
+        }
+
+        var events = await _db.CrimeEvents
+            .AsNoTracking()
+            .Where(e => e.LocationId == id)
+            .ToListAsync(cancellationToken);
+        return (location, events);
     }
 
     public Task<bool> HasOtherEventsAsync(Guid locationId, Guid exceptEventId, CancellationToken cancellationToken)

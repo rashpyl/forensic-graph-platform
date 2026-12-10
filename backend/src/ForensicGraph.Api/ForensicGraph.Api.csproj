@@ -21,4 +21,8 @@
     <ProjectReference Include="..\ForensicGraph.Infrastructure\ForensicGraph.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ForensicGraph.Tests" />
+  </ItemGroup>
+
 </Project>

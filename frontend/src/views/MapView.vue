@@ -11,8 +11,8 @@ import { useEventsStore } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { useUiStore } from '@/stores/ui'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
-import { labelForEventType } from '@/composables/useEventType'
-import type { CrimeEventDto } from '@/types/api'
+import { eventTypes, labelForEventType } from '@/composables/useEventType'
+import type { CrimeEventDto, EventType } from '@/types/api'
 import NewEventDialog from '@/components/NewEventDialog.vue'
 import EventDetailPanel from '@/components/EventDetailPanel.vue'
 
@@ -22,6 +22,9 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
  * viewport stays legible even in dense areas. Hover shows a compact
  * tooltip (title + address + type + severity); click loads the event detail into
  * the side panel via <c>eventsStore.select()</c>.
+ *
+ * A type filter (top right) narrows the markers on the client; the choice is
+ * remembered in localStorage.
  *
  * When the user hits "New Event" in the navbar the UI store flips into
  * <c>isPickingLocation</c> mode: the map swaps its cursor + click handler
@@ -40,6 +43,51 @@ let clusterGroup: L.MarkerClusterGroup | null = null
 
 const DEFAULT_CENTER: L.LatLngExpression = [50.0755, 14.4378] // Prague
 const DEFAULT_ZOOM = 5
+
+// ── Type filter ─────────────────────────────────────────────────
+const TYPE_FILTER_KEY = 'fg.map.eventTypes'
+
+/** Selected types; empty means "All". */
+const activeTypes = ref<EventType[]>(loadTypeFilter())
+
+function loadTypeFilter(): EventType[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TYPE_FILTER_KEY) ?? '[]') as unknown
+    return Array.isArray(raw) ? eventTypes.filter((t) => raw.includes(t)) : []
+  } catch {
+    return []
+  }
+}
+
+watch(activeTypes, (types) => {
+  try {
+    localStorage.setItem(TYPE_FILTER_KEY, JSON.stringify(types))
+  } catch {
+    // Storage may be unavailable (private mode, quota); the filter still works.
+  }
+})
+
+function toggleType(type: EventType) {
+  const next = activeTypes.value.includes(type)
+    ? activeTypes.value.filter((t) => t !== type)
+    : [...activeTypes.value, type]
+  // Every type selected is the same as no filter.
+  activeTypes.value = next.length === eventTypes.length ? [] : next
+}
+
+const typeCounts = computed(() => {
+  const counts = new Map<EventType, number>()
+  for (const e of geolocatedEvents.value) {
+    counts.set(e.eventType, (counts.get(e.eventType) ?? 0) + 1)
+  }
+  return counts
+})
+
+const visibleEvents = computed(() =>
+  activeTypes.value.length
+    ? geolocatedEvents.value.filter((e) => activeTypes.value.includes(e.eventType))
+    : geolocatedEvents.value,
+)
 
 const canvasClass = computed(() => ({
   'map-canvas': true,
@@ -87,7 +135,7 @@ function escapeHtml(value: string): string {
 function refreshMarkers() {
   if (!clusterGroup) return
   clusterGroup.clearLayers()
-  for (const event of geolocatedEvents.value) {
+  for (const event of visibleEvents.value) {
     clusterGroup.addLayer(buildMarker(event))
   }
 }
@@ -137,7 +185,7 @@ onMounted(async () => {
   refreshMarkers()
 })
 
-watch(geolocatedEvents, () => {
+watch(visibleEvents, () => {
   refreshMarkers()
 })
 
@@ -167,6 +215,32 @@ onBeforeUnmount(() => {
     <div v-else-if="isLoading" class="map-status loading">Loading events…</div>
     <div v-else-if="error" class="map-status error">
       Could not load events: {{ error }}
+    </div>
+
+    <div class="type-filter" role="group" aria-label="Filter events by type">
+      <div class="legend-title">Event type</div>
+      <div class="type-chips">
+        <button
+          class="type-chip"
+          :class="{ active: !activeTypes.length }"
+          :aria-pressed="!activeTypes.length"
+          @click="activeTypes = []"
+        >All</button>
+        <button
+          v-for="type in eventTypes"
+          :key="type"
+          class="type-chip"
+          :class="{ active: activeTypes.includes(type) }"
+          :aria-pressed="activeTypes.includes(type)"
+          @click="toggleType(type)"
+        >
+          {{ labelForEventType(type) }}
+          <span class="type-count">{{ typeCounts.get(type) ?? 0 }}</span>
+        </button>
+      </div>
+      <div class="type-summary">
+        Showing {{ visibleEvents.length }} of {{ geolocatedEvents.length }} events
+      </div>
     </div>
 
     <div class="severity-legend">
@@ -254,6 +328,60 @@ onBeforeUnmount(() => {
   color: #e2e8f0;
   z-index: 500;
   min-width: 150px;
+}
+
+.type-filter {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: 300px;
+  padding: 10px 12px;
+  background: rgba(15, 17, 23, 0.9);
+  border: 1px solid #2d3148;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  z-index: 500;
+}
+
+.type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  border: 1px solid #2d3148;
+  background: #1a1d27;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.type-chip:hover { border-color: #6366f1; }
+
+.type-chip.active {
+  background: #312e81;
+  border-color: #6366f1;
+  color: #e0e7ff;
+}
+
+.type-count {
+  color: #94a3b8;
+  font-size: 0.7rem;
+}
+
+.type-chip.active .type-count { color: #c7d2fe; }
+
+.type-summary {
+  margin-top: 8px;
+  color: #94a3b8;
 }
 
 .legend-title {
