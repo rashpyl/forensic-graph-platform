@@ -549,6 +549,20 @@ public class CrimeEventServiceTests
 
     // ---- Test infrastructure ----------------------------------------------
 
+    [Theory]
+    [InlineData(250, false)]
+    [InlineData(MapPointsQuery.MaxPoints + 1, true)]
+    public async Task ListMapPointsAsync_caps_points_and_flags_truncation(int available, bool truncated)
+    {
+        var (service, repo, _, _) = BuildService();
+        repo.AvailableMapPoints = available;
+
+        var result = await service.ListMapPointsAsync(new MapPointsQuery(), CancellationToken.None);
+
+        Assert.Equal(Math.Min(available, MapPointsQuery.MaxPoints), result.Items.Count);
+        Assert.Equal(truncated, result.Truncated);
+    }
+
     private static (CrimeEventService Service,
                     StubCrimeEventRepository Repo,
                     StubPersonRepository PersonRepo,
@@ -615,6 +629,20 @@ public class CrimeEventServiceTests
         {
             var list = Store.Values.ToList();
             return Task.FromResult<(IReadOnlyList<CrimeEvent>, int)>((list, list.Count));
+        }
+
+        /// <summary>How many matching map points the stub pretends the database has.</summary>
+        public int AvailableMapPoints { get; set; }
+
+        public Task<IReadOnlyList<MapPointDto>> ListMapPointsAsync(
+            MapPointsQuery query,
+            int take,
+            CancellationToken cancellationToken)
+        {
+            IReadOnlyList<MapPointDto> points = Enumerable.Range(0, Math.Min(AvailableMapPoints, take))
+                .Select(_ => new MapPointDto { Id = Guid.NewGuid() })
+                .ToList();
+            return Task.FromResult(points);
         }
 
         public Task<IReadOnlyDictionary<Guid, string>> GetTitlesAsync(

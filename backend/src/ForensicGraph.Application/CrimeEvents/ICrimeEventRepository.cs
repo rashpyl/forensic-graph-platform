@@ -20,6 +20,15 @@ public interface ICrimeEventRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Returns map markers for events with coordinates matching <paramref name="query"/>,
+    /// newest first, at most <paramref name="take"/> of them.
+    /// </summary>
+    Task<IReadOnlyList<MapPointDto>> ListMapPointsAsync(
+        MapPointsQuery query,
+        int take,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Returns a title lookup for the given event ids — used by the mapping layer to
     /// denormalise link targets without a second round-trip per link.
     /// </summary>

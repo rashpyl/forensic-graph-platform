@@ -28,7 +28,11 @@ public sealed class CrimeEventWriteDtoValidator : AbstractValidator<CrimeEventWr
             .IsInEnum()
             .WithMessage("EventType is not a known event type.");
 
+        // Required by the API only: older rows may have no description, so the column stays
+        // nullable, and editing such an event asks for one.
         RuleFor(x => x.Description)
+            .NotEmpty()
+            .WithMessage("Description must be provided.")
             .MaximumLength(CrimeEvent.DescriptionMaxLength)
             .WithMessage($"Description must be at most {CrimeEvent.DescriptionMaxLength} characters.");
 

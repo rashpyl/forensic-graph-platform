@@ -12,12 +12,13 @@ import { usePersonsStore } from '@/stores/persons'
 import { useUiStore } from '@/stores/ui'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
-import type { CrimeEventDto, EventType } from '@/types/api'
+import type { EventType, MapPointDto } from '@/types/api'
 import NewEventDialog from '@/components/NewEventDialog.vue'
 import EventDetailPanel from '@/components/EventDetailPanel.vue'
 
 /**
- * Full-viewport Leaflet map. Displays every geolocated crime event as a
+ * Full-viewport Leaflet map. Displays every geolocated crime event (light
+ * points from GET /api/events/map-points, not a page of full events) as a
  * severity-coloured circle marker inside a marker-cluster group so the
  * viewport stays legible even in dense areas. Hover shows a compact
  * tooltip (title + address + type + severity); click loads the event detail into
@@ -34,7 +35,7 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
 const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
-const { geolocatedEvents, isLoading, error, selected } = storeToRefs(eventsStore)
+const { points, truncated, isLoading, error, selected } = storeToRefs(eventsStore)
 const { isPickingLocation } = storeToRefs(uiStore)
 
 const mapContainer = ref<HTMLDivElement | null>(null)
@@ -77,7 +78,7 @@ function toggleType(type: EventType) {
 
 const typeCounts = computed(() => {
   const counts = new Map<EventType, number>()
-  for (const e of geolocatedEvents.value) {
+  for (const e of points.value) {
     counts.set(e.eventType, (counts.get(e.eventType) ?? 0) + 1)
   }
   return counts
@@ -85,8 +86,8 @@ const typeCounts = computed(() => {
 
 const visibleEvents = computed(() =>
   activeTypes.value.length
-    ? geolocatedEvents.value.filter((e) => activeTypes.value.includes(e.eventType))
-    : geolocatedEvents.value,
+    ? points.value.filter((e) => activeTypes.value.includes(e.eventType))
+    : points.value,
 )
 
 const canvasClass = computed(() => ({
@@ -94,7 +95,7 @@ const canvasClass = computed(() => ({
   'picking-mode': isPickingLocation.value,
 }))
 
-function buildMarker(event: CrimeEventDto & { latitude: number; longitude: number }): L.CircleMarker {
+function buildMarker(event: MapPointDto): L.CircleMarker {
   const marker = L.circleMarker([event.latitude, event.longitude], {
     radius: 9,
     color: '#0f172a',
@@ -135,9 +136,8 @@ function escapeHtml(value: string): string {
 function refreshMarkers() {
   if (!clusterGroup) return
   clusterGroup.clearLayers()
-  for (const event of visibleEvents.value) {
-    clusterGroup.addLayer(buildMarker(event))
-  }
+  // One bulk add: clusters are computed once, not after every marker.
+  clusterGroup.addLayers(visibleEvents.value.map(buildMarker))
 }
 
 function handleMapClick(e: L.LeafletMouseEvent) {
@@ -168,6 +168,8 @@ onMounted(async () => {
   clusterGroup = L.markerClusterGroup({
     showCoverageOnHover: false,
     maxClusterRadius: 60,
+    // Tens of thousands of markers are added in chunks so the page stays responsive.
+    chunkedLoading: true,
   })
   map.addLayer(clusterGroup)
 
@@ -176,7 +178,7 @@ onMounted(async () => {
 
   try {
     await Promise.all([
-      eventsStore.fetchAll(),
+      eventsStore.fetchMapPoints(),
       personsStore.fetchAll(),
     ])
   } catch {
@@ -216,6 +218,9 @@ onBeforeUnmount(() => {
     <div v-else-if="error" class="map-status error">
       Could not load events: {{ error }}
     </div>
+    <div v-else-if="truncated" class="map-status warning">
+      Only the newest {{ points.length.toLocaleString('en') }} events are shown on the map.
+    </div>
 
     <div class="type-filter" role="group" aria-label="Filter events by type">
       <div class="legend-title">Event type</div>
@@ -239,7 +244,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="type-summary">
-        Showing {{ visibleEvents.length }} of {{ geolocatedEvents.length }} events
+        Showing {{ visibleEvents.length }} of {{ points.length }} events
       </div>
     </div>
 
@@ -298,6 +303,11 @@ onBeforeUnmount(() => {
   background: rgba(99, 102, 241, 0.85);
   border-color: #a5b4fc;
   color: #f1f5f9;
+}
+
+.map-status.warning {
+  background: rgba(146, 64, 14, 0.85);
+  border-color: #f59e0b;
 }
 
 .map-status.error {

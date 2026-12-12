@@ -38,6 +38,19 @@ public sealed class CrimeEventsController : ControllerBase
         return _service.ListAsync(query, cancellationToken);
     }
 
+    /// <summary>
+    /// Returns every geolocated event as a light map marker, without paging. Filtered by
+    /// date range and event type; capped at <see cref="MapPointsQuery.MaxPoints"/> newest events.
+    /// </summary>
+    [HttpGet("map-points", Name = "ListMapPoints")]
+    [ProducesResponseType(typeof(MapPointsResult), StatusCodes.Status200OK)]
+    public Task<MapPointsResult> MapPoints(
+        [FromQuery] MapPointsQuery query,
+        CancellationToken cancellationToken)
+    {
+        return _service.ListMapPointsAsync(query, cancellationToken);
+    }
+
     /// <summary>Returns a single crime event with its assigned persons and outgoing links.</summary>
     [HttpGet("{id:guid}", Name = "GetCrimeEvent")]
     [ProducesResponseType(typeof(CrimeEventDto), StatusCodes.Status200OK)]

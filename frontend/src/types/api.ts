@@ -164,6 +164,31 @@ export interface CrimeEventListQuery {
   types?: EventType[]
 }
 
+/** A light marker from <c>GET /api/events/map-points</c>; always has coordinates. */
+export interface MapPointDto {
+  id: string
+  title: string
+  latitude: number
+  longitude: number
+  severity: number
+  eventType: EventType
+  occurredAt: string
+  address: string | null
+}
+
+export interface MapPointsResult {
+  items: MapPointDto[]
+  /** True when more events matched than the server cap and only the newest were returned. */
+  truncated: boolean
+}
+
+export interface MapPointsQuery {
+  from?: string
+  to?: string
+  /** Only these types; sent as repeated <c>types=</c> parameters. */
+  types?: EventType[]
+}
+
 export interface PersonListQuery {
   page?: number
   pageSize?: number

@@ -80,7 +80,7 @@ each with the number of events of that type on the map.
    |---------------|------------------------------------------------------------|
    | Title         | Required. Max 200 characters.                              |
    | Type          | Required. Theft, burglary, robbery, assault, drug offense, fraud, vandalism, public disorder, homicide or other. |
-   | Description   | Optional free text. Max 4000 characters.                   |
+   | Description   | Required free text. Max 2000 characters.                   |
    | Address       | Optional human-readable address. Max 500 characters.       |
    | Occurred at   | Date and time in **local** (European) time. Required.      |
    | Severity      | 1–5. The colour swatch updates live.                       |
@@ -140,6 +140,8 @@ need and click **Save**; the panel and the pin update immediately.
   them to move the pin; leave both empty to remove the coordinates.
 - **Type** — events from before types existed got one guessed from their
   title, and *Other* when no keyword matched. Correct them here.
+- **Description** is required. Older events may have none; add one
+  before saving.
 - **Someone else saved first.** If another user changed the event after
   you opened the dialog, saving shows *Someone changed this event in the
   meantime* and nothing is overwritten. Click **Load latest version** to

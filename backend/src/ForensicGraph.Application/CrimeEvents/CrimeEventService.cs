@@ -46,6 +46,21 @@ public sealed class CrimeEventService
         return new PagedResult<CrimeEventDto>(dtos, total, normalized.Page, normalized.PageSize);
     }
 
+    /// <summary>
+    /// Returns every geolocated event matching <paramref name="query"/> as a map marker,
+    /// newest first. Above <see cref="MapPointsQuery.MaxPoints"/> only the newest are returned
+    /// and the result is flagged as truncated.
+    /// </summary>
+    public async Task<MapPointsResult> ListMapPointsAsync(
+        MapPointsQuery query,
+        CancellationToken cancellationToken)
+    {
+        // One extra row tells whether anything was cut off without a separate COUNT.
+        var points = await _repository.ListMapPointsAsync(query, MapPointsQuery.MaxPoints + 1, cancellationToken);
+        var truncated = points.Count > MapPointsQuery.MaxPoints;
+        return new MapPointsResult(truncated ? points.Take(MapPointsQuery.MaxPoints).ToList() : points, truncated);
+    }
+
     public async Task<CrimeEventDto> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         // Persons and outgoing links come with the event; incoming links need a separate

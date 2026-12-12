@@ -4,6 +4,8 @@ import type {
   CrimeEventListQuery,
   CrimeEventWriteDto,
   EventRole,
+  MapPointsQuery,
+  MapPointsResult,
   PagedResult,
 } from '@/types/api'
 
@@ -16,6 +18,15 @@ export const eventsApi = {
     const { data } = await apiClient.get<PagedResult<CrimeEventDto>>('/api/events', {
       params: query,
       // ASP.NET binds arrays from repeated keys (types=a&types=b), not types[]=a.
+      paramsSerializer: { indexes: null },
+    })
+    return data
+  },
+
+  /** Every geolocated event as a marker, without paging (capped on the server). */
+  async mapPoints(query: MapPointsQuery = {}): Promise<MapPointsResult> {
+    const { data } = await apiClient.get<MapPointsResult>('/api/events/map-points', {
+      params: query,
       paramsSerializer: { indexes: null },
     })
     return data

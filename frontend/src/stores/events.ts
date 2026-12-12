@@ -1,15 +1,32 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { eventsApi } from '@/services/eventsApi'
 import type {
   CrimeEventDto,
-  CrimeEventListQuery,
   CrimeEventWriteDto,
   EventRole,
+  MapPointDto,
+  MapPointsQuery,
 } from '@/types/api'
 
+/** The marker for an event, or null when it has no coordinates and so no marker. */
+function toMapPoint(e: CrimeEventDto): MapPointDto | null {
+  if (typeof e.latitude !== 'number' || typeof e.longitude !== 'number') return null
+  return {
+    id: e.id,
+    title: e.title,
+    latitude: e.latitude,
+    longitude: e.longitude,
+    severity: e.severity,
+    eventType: e.eventType,
+    occurredAt: e.occurredAt,
+    address: e.address ?? null,
+  }
+}
+
 /**
- * Pinia store for the crime-event feature. Owns the map's marker list, the
+ * Pinia store for the crime-event feature. Owns the map's markers (light
+ * points from GET /api/events/map-points, all of them, not a page), the
  * currently-selected event (loaded via GET /api/events/{id}, which returns
  * detail with persons + links), and status flags for the UI.
  *
@@ -17,24 +34,20 @@ import type {
  * never touch axios themselves.
  */
 export const useEventsStore = defineStore('events', () => {
-  const events = ref<CrimeEventDto[]>([])
+  const points = ref<MapPointDto[]>([])
+  /** The server returned only the newest points; older events have no marker. */
+  const truncated = ref(false)
   const selected = ref<CrimeEventDto | null>(null)
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
-  const geolocatedEvents = computed(() =>
-    events.value.filter(
-      (e): e is CrimeEventDto & { latitude: number; longitude: number } =>
-        typeof e.latitude === 'number' && typeof e.longitude === 'number',
-    ),
-  )
-
-  async function fetchAll(query: CrimeEventListQuery = { pageSize: 200 }): Promise<void> {
+  async function fetchMapPoints(query: MapPointsQuery = {}): Promise<void> {
     isLoading.value = true
     error.value = null
     try {
-      const page = await eventsApi.list(query)
-      events.value = page.items
+      const result = await eventsApi.mapPoints(query)
+      points.value = result.items
+      truncated.value = result.truncated
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to load events.'
       throw err
@@ -58,20 +71,26 @@ export const useEventsStore = defineStore('events', () => {
 
   async function create(body: CrimeEventWriteDto): Promise<CrimeEventDto> {
     const created = await eventsApi.create(body)
-    events.value.push(created)
+    const point = toMapPoint(created)
+    if (point) points.value.push(point)
     return created
   }
 
   /**
    * PUT with the version in <paramref name="body"/>; a stale version is
-   * rejected with 409. The map marker and the open panel are refreshed;
-   * the server may also have moved the event to another location.
+   * rejected with 409. The map marker (removed if the coordinates were
+   * cleared) and the open panel are refreshed; the server may also have
+   * moved the event to another location.
    */
   async function update(id: string, body: CrimeEventWriteDto): Promise<CrimeEventDto> {
     const updated = await eventsApi.update(id, body)
-    const index = events.value.findIndex((e) => e.id === id)
+    const point = toMapPoint(updated)
+    const index = points.value.findIndex((e) => e.id === id)
     if (index >= 0) {
-      events.value.splice(index, 1, updated)
+      if (point) points.value.splice(index, 1, point)
+      else points.value.splice(index, 1)
+    } else if (point) {
+      points.value.push(point)
     }
     if (selected.value?.id === id) {
       await refreshSelected()
@@ -81,7 +100,7 @@ export const useEventsStore = defineStore('events', () => {
 
   async function remove(id: string): Promise<void> {
     await eventsApi.remove(id)
-    events.value = events.value.filter((e) => e.id !== id)
+    points.value = points.value.filter((e) => e.id !== id)
     if (selected.value?.id === id) {
       selected.value = null
     }
@@ -128,12 +147,12 @@ export const useEventsStore = defineStore('events', () => {
   }
 
   return {
-    events,
+    points,
+    truncated,
     selected,
     isLoading,
     error,
-    geolocatedEvents,
-    fetchAll,
+    fetchMapPoints,
     select,
     refreshSelected,
     clearSelection,

@@ -69,12 +69,16 @@ public class CrimeEventWriteDtoValidatorTests
             .ShouldHaveValidationErrorFor(x => x.Description);
     }
 
-    [Fact]
-    public void Description_null_is_valid()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Missing_description_fails(string? description)
     {
-        var dto = ValidDto() with { Description = null };
+        var dto = ValidDto() with { Description = description };
         BuildValidator().TestValidate(dto)
-            .ShouldNotHaveValidationErrorFor(x => x.Description);
+            .ShouldHaveValidationErrorFor(x => x.Description)
+            .WithErrorMessage("Description must be provided.");
     }
 
     [Fact]

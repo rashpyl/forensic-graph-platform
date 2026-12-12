@@ -122,6 +122,10 @@ async function submit() {
     error.value = 'Please choose the event type.'
     return
   }
+  if (!description.value.trim()) {
+    error.value = 'Please provide a description.'
+    return
+  }
 
   let coords: { lat: number | null; lng: number | null }
   if (editingEvent.value) {
@@ -139,7 +143,7 @@ async function submit() {
   const body: CrimeEventWriteDto = {
     title: title.value.trim(),
     eventType: eventType.value,
-    description: description.value.trim() || null,
+    description: description.value.trim(),
     address: address.value.trim() || null,
     occurredAt: occurredIso,
     severity: severity.value,
@@ -223,12 +227,13 @@ async function loadLatest() {
         </label>
 
         <label class="field">
-          <span class="field-label">Description</span>
+          <span class="field-label">Description *</span>
           <textarea
             v-model="description"
             rows="3"
             maxlength="2000"
             placeholder="Free-text summary — witnesses, evidence, status…"
+            required
           />
         </label>
 

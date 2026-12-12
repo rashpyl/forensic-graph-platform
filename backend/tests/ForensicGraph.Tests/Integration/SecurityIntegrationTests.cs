@@ -253,6 +253,7 @@ public sealed class SecurityIntegrationTests : IClassFixture<SecurityIntegration
         {
             title = "Audit test event",
             eventType = "publicDisorder",
+            description = "Created by an integration test.",
             occurredAt = DateTime.UtcNow.AddDays(-1),
             severity = 2,
         });

@@ -31,7 +31,7 @@ const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
-const { selected, events } = storeToRefs(eventsStore)
+const { selected, points } = storeToRefs(eventsStore)
 
 const ROLES: EventRole[] = [
   'victim',
@@ -160,8 +160,9 @@ const linkNote = ref<string>('')
 const isLinking = ref(false)
 const linkError = ref<string | null>(null)
 
+// Candidates come from the map markers, so events without coordinates cannot be picked.
 const linkCandidates = computed(() =>
-  events.value.filter(
+  points.value.filter(
     (e) =>
       e.id !== selected.value?.id &&
       !selected.value?.links.some((l) => l.otherEventId === e.id),

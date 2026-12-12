@@ -43,6 +43,7 @@ public sealed class LocationApiTests : IClassFixture<SecurityIntegrationTests.Se
         {
             title,
             eventType = "theft",
+            description = "Created by an integration test.",
             occurredAt,
             severity = 2,
             latitude,
