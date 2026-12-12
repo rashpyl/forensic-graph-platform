@@ -15,6 +15,17 @@ const MIN_LIMIT = 10
 
 export const TOO_MANY_NODES = 'Too many nodes on screen. Collapse something or start from another node.'
 
+/** Longest path looked for, in edges. The server allows more, but longer chains say little. */
+export const PATH_MAX_DEPTH = 4
+
+export const NO_PATH = `No connection within ${PATH_MAX_DEPTH} steps.`
+
+/** A shortest path shown over the graph: its nodes from start to end, and its edges. */
+export interface GraphPath {
+  nodeIds: string[]
+  edgeIds: string[]
+}
+
 /**
  * The graph on the Graph page: nodes and edges by id, the centre and depth it was
  * opened with, and whatever was expanded or collapsed since. It lives in a store,
@@ -37,12 +48,15 @@ export const useGraphStore = defineStore('graph', () => {
   const loadError = ref<string | null>(null)
   /** Expanding failed or there is no room; shown over the graph, which stays as it was. */
   const actionError = ref<string | null>(null)
+  const path = ref<GraphPath | null>(null)
   const pendingRequests = ref(0)
   const isLoading = computed(() => pendingRequests.value > 0)
 
   // Bumped by every load() and reset(). A response is dropped when the graph it was
   // asked for has been replaced since; expansions of the same graph all merge.
   let generation = 0
+  // Bumped by every findPath(); only the latest search may show its path.
+  let pathSearch = 0
 
   const nodeList = computed(() => [...nodes.value.values()])
   const edgeList = computed(() => [...edges.value.values()])
@@ -72,6 +86,7 @@ export const useGraphStore = defineStore('graph', () => {
     edges.value = new Map()
     degrees.value = new Map()
     truncated.value = false
+    path.value = null
   }
 
   /** Forgets the graph, e.g. on sign-out; responses still on the way are dropped. */
@@ -167,6 +182,46 @@ export const useGraphStore = defineStore('graph', () => {
     return added
   }
 
+  /**
+   * Finds the shortest path from `from` (a node on screen) to `to` (on screen or not)
+   * and shows it, adding the nodes of the path that are missing.
+   */
+  async function findPath(from: string, to: string): Promise<void> {
+    const current = generation
+    const search = ++pathSearch
+    pendingRequests.value++
+    actionError.value = null
+    path.value = null
+    try {
+      const result = await graphApi.path(from, to, PATH_MAX_DEPTH)
+      const start = nodes.value.get(from)
+      if (current !== generation || search !== pathSearch || !start) return
+      if (!result.found) {
+        actionError.value = NO_PATH
+        return
+      }
+      const missing = result.nodes.filter((n) => !nodes.value.has(n.id)).length
+      if (nodes.value.size + missing > MAX_NODES) {
+        actionError.value = TOO_MANY_NODES
+        return
+      }
+      mergeGraph(result, start.depth)
+      path.value = {
+        nodeIds: [...result.nodes].sort((a, b) => a.depth - b.depth).map((n) => n.id),
+        edgeIds: result.edges.map((e) => e.id),
+      }
+    } catch (err) {
+      if (current === generation && search === pathSearch) actionError.value = formatApiError(err)
+    } finally {
+      pendingRequests.value--
+    }
+  }
+
+  function clearPath(): void {
+    pathSearch++
+    path.value = null
+  }
+
   /** Neighbours of `id` that are connected to nothing else on screen; never the centre. */
   function leavesOf(id: string): string[] {
     return [...(adjacency.value.get(id) ?? [])].filter(
@@ -174,9 +229,11 @@ export const useGraphStore = defineStore('graph', () => {
     )
   }
 
-  /** The reverse of {@link expand}: removes {@link leavesOf} `id`. */
+  /** The reverse of {@link expand}: removes {@link leavesOf} `id`; a path broken by that is cleared. */
   function collapse(id: string): void {
-    for (const leaf of leavesOf(id)) {
+    const leaves = leavesOf(id)
+    if (leaves.some((leaf) => path.value?.nodeIds.includes(leaf))) path.value = null
+    for (const leaf of leaves) {
       nodes.value.delete(leaf)
       degrees.value.delete(leaf)
       for (const [edgeId, e] of edges.value) {
@@ -196,6 +253,7 @@ export const useGraphStore = defineStore('graph', () => {
     truncated,
     loadError,
     actionError,
+    path,
     isLoading,
     hiddenNeighbours,
     load,
@@ -203,6 +261,8 @@ export const useGraphStore = defineStore('graph', () => {
     mergeGraph,
     leavesOf,
     collapse,
+    findPath,
+    clearPath,
     reset,
   }
 })

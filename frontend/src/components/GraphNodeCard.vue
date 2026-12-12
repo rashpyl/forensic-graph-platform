@@ -22,12 +22,15 @@ const props = defineProps<{
   /** Whether collapsing would remove anything. */
   canCollapse: boolean
   isLoading: boolean
+  /** A path from this node is waiting for its other end. */
+  isPickingPath: boolean
 }>()
 
 const emit = defineEmits<{
   expand: []
   collapse: []
   center: []
+  findPath: []
   close: []
 }>()
 
@@ -127,6 +130,14 @@ const expandTitle = computed(() => {
         @click="emit('center')"
       >
         Center here
+      </button>
+      <button
+        class="btn ghost small"
+        :disabled="isPickingPath"
+        title="The shortest connection from this node to another one"
+        @click="emit('findPath')"
+      >
+        Find path to…
       </button>
       <RouterLink v-if="openTarget" :to="openTarget" class="btn ghost small">Open</RouterLink>
     </section>

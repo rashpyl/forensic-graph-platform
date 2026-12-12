@@ -13,6 +13,7 @@ import { colorForSeverity } from '@/composables/useSeverity'
 import { edgeColors, edgeTypeLabels, graphBackground, nodeColors } from '@/composables/useGraphStyle'
 import { labelForAssociationType, labelForConfidence } from '@/composables/useAssociationType'
 import { labelForEventRole } from '@/composables/useEventRole'
+import type { GraphPath } from '@/stores/graph'
 import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto, GraphNodeType } from '@/types/api'
 
 /**
@@ -32,6 +33,10 @@ const props = defineProps<{
   selectedId: string | null
   visibleNodeTypes: GraphNodeType[]
   visibleEdgeTypes: GraphEdgeType[]
+  /** Highlighted, with everything else dimmed. */
+  path: GraphPath | null
+  /** Picking the end of a path: the cursor becomes a crosshair. */
+  picking: boolean
 }>()
 
 const emit = defineEmits<{
@@ -176,8 +181,13 @@ const style: StylesheetJson = [
     selector: 'edge[kind = "associatedWith"]',
     style: { 'line-color': edgeColors.associatedWith, width: 'mapData(confidence, 1, 5, 1.5, 6)' },
   },
+  {
+    selector: '.on-path',
+    style: { 'underlay-color': '#a5b4fc', 'underlay-opacity': 0.35, 'underlay-padding': 6, 'z-index': 10 },
+  },
+  { selector: 'edge.on-path', style: { width: 4 } },
   // No dashed lines: they are kept for links predicted by the ML module.
-  { selector: '.faded', style: { opacity: 0.15 } },
+  { selector: '.faded, .off-path', style: { opacity: 0.15 } },
   { selector: '.filtered', style: { display: 'none' } },
 ]
 
@@ -241,14 +251,20 @@ function scatter(size: number): { x: number; y: number } {
 
 function applyClasses(): void {
   if (!cy) return
+  const pathNodes = new Set(props.path?.nodeIds)
+  const pathEdges = new Set(props.path?.edgeIds)
   cy.batch(() => {
     cy!.nodes().forEach((n) => {
       n.toggleClass('center', n.id() === props.centerId)
       n.toggleClass('chosen', n.id() === props.selectedId)
       n.toggleClass('filtered', !props.visibleNodeTypes.includes(n.data('kind')))
+      n.toggleClass('on-path', pathNodes.has(n.id()))
+      n.toggleClass('off-path', props.path !== null && !pathNodes.has(n.id()))
     })
     cy!.edges().forEach((e) => {
       e.toggleClass('filtered', !props.visibleEdgeTypes.includes(e.data('kind')))
+      e.toggleClass('on-path', pathEdges.has(e.id()))
+      e.toggleClass('off-path', props.path !== null && !pathEdges.has(e.id()))
     })
   })
 }
@@ -273,9 +289,11 @@ function runLayout(randomize: boolean): void {
 }
 
 watch(() => [props.nodes, props.edges, props.hiddenNeighbours], sync)
-watch(() => [props.centerId, props.selectedId, props.visibleNodeTypes, props.visibleEdgeTypes], applyClasses, {
-  deep: true,
-})
+watch(
+  () => [props.centerId, props.selectedId, props.visibleNodeTypes, props.visibleEdgeTypes, props.path],
+  applyClasses,
+  { deep: true },
+)
 
 // ── Edge tooltip ───────────────────────────────────────────────────────────
 const tooltip = ref<{ edgeId: string; x: number; y: number } | null>(null)
@@ -364,7 +382,7 @@ defineExpose({ fit, relayout, exportPng })
 
 <template>
   <div class="graph-canvas">
-    <div ref="container" class="cy" />
+    <div ref="container" class="cy" :class="{ picking }" />
     <div
       v-if="tooltip && tooltipEdge"
       class="edge-tooltip"
@@ -401,6 +419,8 @@ defineExpose({ fit, relayout, exportPng })
   position: absolute;
   inset: 0;
 }
+
+.cy.picking { cursor: crosshair; }
 
 .edge-tooltip {
   position: absolute;

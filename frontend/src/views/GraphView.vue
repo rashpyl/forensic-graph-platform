@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
@@ -31,12 +31,16 @@ const route = useRoute()
 const router = useRouter()
 const graph = useGraphStore()
 const personsStore = usePersonsStore()
-const { nodeList, edgeList, hiddenNeighbours, centerId, truncated, loadError, actionError, isLoading } =
+const { nodeList, edgeList, hiddenNeighbours, centerId, truncated, loadError, actionError, path, isLoading } =
   storeToRefs(graph)
 
 const canvas = ref<InstanceType<typeof GraphCanvas> | null>(null)
 const selectedId = ref<string | null>(null)
 const selectedNode = computed(() => (selectedId.value ? graph.nodes.get(selectedId.value) ?? null : null))
+/** The node a path is being looked for from, while its other end is picked. */
+const pathSource = ref<string | null>(null)
+const pathSourceNode = computed(() => (pathSource.value ? graph.nodes.get(pathSource.value) ?? null : null))
+const pathInput = ref<HTMLInputElement | null>(null)
 
 // ── The URL ────────────────────────────────────────────────────────────────
 const nodeParam = computed(() => (typeof route.query.node === 'string' ? route.query.node : null))
@@ -54,6 +58,7 @@ watch(
     const shown = graph.centerId === node && graph.depth === depth && graph.nodes.size > 0
     if (shown && !graph.loadError) return
     selectedId.value = null
+    pathSource.value = null
     void graph.load(node, depth)
   },
   { immediate: true },
@@ -68,7 +73,17 @@ function changeDepth(event: Event): void {
 // A collapse or a new graph may remove the selected node.
 watch(nodeList, () => {
   if (selectedId.value && !graph.nodes.has(selectedId.value)) selectedId.value = null
+  if (pathSource.value && !graph.nodes.has(pathSource.value)) cancelPath()
 })
+
+function onSelect(id: string | null): void {
+  // While picking the end of a path, a click on a node ends it; the background does nothing.
+  if (pathSource.value) {
+    if (id && id !== pathSource.value) finishPath(id)
+    return
+  }
+  selectedId.value = id
+}
 
 function expand(id: string): void {
   if ((hiddenNeighbours.value.get(id) ?? 0) > 0) void graph.expand(id)
@@ -79,7 +94,9 @@ function centerOn(id: string): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') selectedId.value = null
+  if (event.key !== 'Escape') return
+  if (pathSource.value) cancelPath()
+  else selectedId.value = null
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -109,7 +126,37 @@ async function exportPng(): Promise<void> {
   }
 }
 
-// ── Picking a start node (empty state) ─────────────────────────────────────
+// ── Path ───────────────────────────────────────────────────────────────────
+const pathSummary = computed(() => {
+  const ids = path.value?.nodeIds
+  if (!ids?.length) return null
+  const steps = ids.length - 1
+  const label = (id: string) => graph.nodes.get(id)?.label ?? id
+  return {
+    steps: `${steps} step${steps === 1 ? '' : 's'}`,
+    ends: `${label(ids[0]!)} → ${label(ids[ids.length - 1]!)}`,
+  }
+})
+
+function startPath(): void {
+  pathSource.value = selectedId.value
+  clearSearch()
+  void nextTick(() => pathInput.value?.focus())
+}
+
+function finishPath(to: string): void {
+  const from = pathSource.value
+  if (!from || to === from) return
+  cancelPath()
+  void graph.findPath(from, to)
+}
+
+function cancelPath(): void {
+  pathSource.value = null
+  clearSearch()
+}
+
+// ── Person search: the start of a graph (empty state) or the end of a path ─
 const query = ref('')
 const suggestions = ref<PersonDto[]>([])
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -129,10 +176,20 @@ watch(query, (q) => {
   }, 200)
 })
 
-function pickPerson(p: PersonDto): void {
+function clearSearch(): void {
+  if (searchTimer) clearTimeout(searchTimer)
   query.value = ''
   suggestions.value = []
-  void router.push({ name: 'graph', query: { node: `person:${p.id}`, depth: '1' } })
+}
+
+function pickPerson(p: PersonDto): void {
+  const node = `person:${p.id}`
+  if (pathSource.value) {
+    finishPath(node)
+    return
+  }
+  clearSearch()
+  void router.push({ name: 'graph', query: { node, depth: '1' } })
 }
 
 onBeforeUnmount(() => {
@@ -206,11 +263,43 @@ onBeforeUnmount(() => {
             :selected-id="selectedId"
             :visible-node-types="visibleNodeTypes"
             :visible-edge-types="visibleEdgeTypes"
-            @select="selectedId = $event"
+            :path="path"
+            :picking="pathSource !== null"
+            @select="onSelect"
             @expand="expand"
           />
 
           <div class="banners">
+            <div v-if="pathSourceNode" class="banner path-bar">
+              <span>
+                Path from <strong>{{ pathSourceNode.label }}</strong> to: click a node, or
+              </span>
+              <div class="path-search">
+                <input
+                  ref="pathInput"
+                  v-model="query"
+                  type="search"
+                  placeholder="search a person…"
+                  autocomplete="off"
+                  aria-label="End of the path"
+                />
+                <ul v-if="suggestions.length" class="suggestions">
+                  <li v-for="s in suggestions" :key="s.id">
+                    <button type="button" class="suggestion" @click="pickPerson(s)">
+                      {{ s.firstName }} {{ s.lastName }}
+                      <span v-if="s.citizenships.length" class="hint">{{ s.citizenships.join(', ') }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+              <button class="btn ghost small" title="Esc" @click="cancelPath">Cancel</button>
+            </div>
+            <div v-else-if="pathSummary" class="banner path-bar">
+              <span>
+                <strong>Path: {{ pathSummary.steps }}</strong> · {{ pathSummary.ends }}
+              </span>
+              <button class="btn ghost small" @click="graph.clearPath()">Clear path</button>
+            </div>
             <div v-if="truncated" class="banner">
               The graph was cut to {{ NEIGHBORHOOD_LIMIT }} nodes. Increase depth carefully or start from a
               more specific node.
@@ -270,9 +359,11 @@ onBeforeUnmount(() => {
         :has-room="nodeList.length < MAX_NODES"
         :can-collapse="graph.leavesOf(selectedNode.id).length > 0"
         :is-loading="isLoading"
+        :is-picking-path="pathSource === selectedNode.id"
         @expand="expand(selectedNode.id)"
         @collapse="graph.collapse(selectedNode.id)"
         @center="centerOn(selectedNode.id)"
+        @find-path="startPath"
         @close="selectedId = null"
       />
     </template>
@@ -406,6 +497,24 @@ select:focus {
   border: 1px solid #334155;
   border-radius: 6px;
   font-size: 0.8rem;
+}
+
+.path-bar { border-color: #6366f1; }
+.path-bar strong { color: #c7d2fe; font-weight: 600; }
+
+.path-search {
+  position: relative;
+  width: 220px;
+}
+
+.path-search input { width: 100%; }
+
+.path-search .suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
 }
 
 .banner.error {
