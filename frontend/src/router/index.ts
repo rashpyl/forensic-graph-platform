@@ -31,6 +31,12 @@ const router = createRouter({
       component: () => import('@/views/PersonsView.vue'),
     },
     {
+      // Lazy like the other pages, so Cytoscape is downloaded only when the graph is opened.
+      path: '/graph',
+      name: 'graph',
+      component: () => import('@/views/GraphView.vue'),
+    },
+    {
       path: '/admin/users',
       name: 'admin-users',
       component: () => import('@/views/admin/UsersView.vue'),

@@ -11,6 +11,7 @@ import { formatApiError } from '@/services/apiError'
 import { formatDateEU, formatDateTimeEU } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { labelForEventType } from '@/composables/useEventType'
+import { eventRoles, labelForEventRole } from '@/composables/useEventRole'
 import type { EventRole, LocationDto, PersonDto } from '@/types/api'
 
 /**
@@ -32,15 +33,6 @@ const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
 const { selected, points } = storeToRefs(eventsStore)
-
-const ROLES: EventRole[] = [
-  'victim',
-  'suspect',
-  'witness',
-  'perpetrator',
-  'reporter',
-  'officer',
-]
 
 // ── Place ───────────────────────────────────────────────────────
 const place = ref<LocationDto | null>(null)
@@ -330,7 +322,7 @@ function close() {
         <ul v-if="selected.persons.length" class="person-list">
           <li v-for="p in selected.persons" :key="`${p.personId}-${p.role}`" class="person-row">
             <span class="person-name">{{ p.firstName }} {{ p.lastName }}</span>
-            <span class="role-badge" :data-role="p.role">{{ p.role }}</span>
+            <span class="role-badge" :data-role="p.role">{{ labelForEventRole(p.role) }}</span>
             <button v-if="canEdit" class="icon-btn small" @click="removePerson(p.personId, p.role)" aria-label="Remove">✕</button>
           </li>
         </ul>
@@ -359,7 +351,7 @@ function close() {
             </ul>
           </div>
           <select v-model="personRole" class="role-select">
-            <option v-for="r in ROLES" :key="r" :value="r">{{ r }}</option>
+            <option v-for="r in eventRoles" :key="r" :value="r">{{ labelForEventRole(r) }}</option>
           </select>
           <button
             class="btn primary small"

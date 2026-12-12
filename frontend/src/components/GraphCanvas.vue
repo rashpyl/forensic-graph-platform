@@ -1,0 +1,438 @@
+<script setup lang="ts">
+import cytoscape, {
+  type BaseLayoutOptions,
+  type Core,
+  type ElementDefinition,
+  type Layouts,
+  type StylesheetJson,
+} from 'cytoscape'
+import fcose from 'cytoscape-fcose'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { colorForSeverity } from '@/composables/useSeverity'
+import { edgeColors, edgeTypeLabels, graphBackground, nodeColors } from '@/composables/useGraphStyle'
+import { labelForAssociationType, labelForConfidence } from '@/composables/useAssociationType'
+import { labelForEventRole } from '@/composables/useEventRole'
+import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto, GraphNodeType } from '@/types/api'
+
+/**
+ * Draws the graph with Cytoscape and the fCoSE layout. The parent owns the data
+ * (the graph store); this component only mirrors it: new nodes appear next to a
+ * neighbour already on screen and the layout runs again, removed ones disappear,
+ * and nothing moves when only labels or badges change.
+ */
+
+cytoscape.use(fcose)
+
+const props = defineProps<{
+  nodes: GraphNodeDto[]
+  edges: GraphEdgeDto[]
+  hiddenNeighbours: Map<string, number>
+  centerId: string | null
+  selectedId: string | null
+  visibleNodeTypes: GraphNodeType[]
+  visibleEdgeTypes: GraphEdgeType[]
+}>()
+
+const emit = defineEmits<{
+  /** A node was clicked, or the background (null). */
+  select: [nodeId: string | null]
+  /** A node was double-clicked. */
+  expand: [nodeId: string]
+}>()
+
+/** Above this many nodes the layout jumps to its result instead of animating. */
+const ANIMATION_LIMIT = 200
+const LABEL_LENGTH = 30
+
+interface FcoseOptions extends BaseLayoutOptions {
+  name: 'fcose'
+  quality: 'default' | 'proof'
+  randomize: boolean
+  animate: boolean
+  animationDuration: number
+  fit: boolean
+  padding: number
+  nodeDimensionsIncludeLabels: boolean
+  idealEdgeLength: number
+  nodeRepulsion: number
+}
+
+const container = ref<HTMLDivElement | null>(null)
+let cy: Core | null = null
+let layout: Layouts | null = null
+let resizeObserver: ResizeObserver | null = null
+
+// ── Labels and badges ──────────────────────────────────────────────────────
+function shorten(text: string): string {
+  return text.length > LABEL_LENGTH ? `${text.slice(0, LABEL_LENGTH - 1)}…` : text
+}
+
+function nodeLabel(n: GraphNodeDto): string {
+  if (n.type !== 'location') return shorten(n.label)
+  // The street part of the address; the city is the same for most places nearby.
+  const street = n.address ? n.address.split(',')[0]!.trim() : n.label
+  return `${shorten(street)} (${n.eventCount ?? 0})`
+}
+
+const badgeCache = new Map<string, string>()
+
+/** "+N" in a pill, as an SVG data URI drawn over the node's top-right corner. */
+function badge(hidden: number): string {
+  const text = hidden > 99 ? '99+' : `+${hidden}`
+  let uri = badgeCache.get(text)
+  if (!uri) {
+    const width = 8 + text.length * 7
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="16">` +
+      `<rect width="${width}" height="16" rx="8" fill="#6366f1"/>` +
+      `<text x="${width / 2}" y="12" text-anchor="middle" font-family="system-ui, sans-serif" ` +
+      `font-size="11" font-weight="600" fill="#ffffff">${text}</text></svg>`
+    uri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+    badgeCache.set(text, uri)
+  }
+  return uri
+}
+
+function nodeData(n: GraphNodeDto): ElementDefinition['data'] {
+  const hidden = props.hiddenNeighbours.get(n.id) ?? 0
+  return {
+    id: n.id,
+    kind: n.type,
+    label: nodeLabel(n),
+    color: n.type === 'event' ? colorForSeverity(n.severity ?? 3) : nodeColors[n.type],
+    badge: hidden > 0 ? badge(hidden) : 'none',
+  }
+}
+
+function edgeData(e: GraphEdgeDto): ElementDefinition['data'] {
+  return {
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    kind: e.type,
+    label: e.type === 'involvedIn' ? (e.roles ?? []).map(labelForEventRole).join(', ') : '',
+    confidence: e.confidence ?? 1,
+  }
+}
+
+// ── Style ──────────────────────────────────────────────────────────────────
+const style: StylesheetJson = [
+  {
+    selector: 'node',
+    style: {
+      label: 'data(label)',
+      'background-color': 'data(color)',
+      color: '#e2e8f0',
+      'font-size': 10,
+      'text-valign': 'bottom',
+      'text-margin-y': 5,
+      'text-outline-color': graphBackground,
+      'text-outline-width': 2,
+      'text-max-width': '140px',
+      'text-wrap': 'ellipsis',
+      'min-zoomed-font-size': 6,
+      'border-color': '#f8fafc',
+      'border-width': 0,
+    },
+  },
+  { selector: 'node[kind = "event"]', style: { shape: 'round-rectangle', width: 36, height: 24 } },
+  { selector: 'node[kind = "person"]', style: { shape: 'ellipse', width: 28, height: 28 } },
+  { selector: 'node[kind = "location"]', style: { shape: 'diamond', width: 30, height: 30 } },
+  {
+    selector: 'node',
+    style: {
+      'background-image': 'data(badge)',
+      'background-fit': 'none',
+      'background-clip': 'none',
+      'background-image-containment': 'over',
+      'background-position-x': '100%',
+      'background-position-y': '0%',
+      'background-offset-x': 12,
+      'background-offset-y': -10,
+      'bounds-expansion': 16,
+    },
+  },
+  { selector: 'node.center', style: { 'border-width': 4 } },
+  { selector: 'node.chosen', style: { 'border-width': 3, 'border-color': '#a5b4fc' } },
+  {
+    selector: 'edge',
+    style: {
+      width: 1.5,
+      'curve-style': 'straight',
+      label: 'data(label)',
+      color: '#cbd5e1',
+      'font-size': 8,
+      'text-rotation': 'autorotate',
+      'text-outline-color': graphBackground,
+      'text-outline-width': 2,
+      'min-zoomed-font-size': 7,
+    },
+  },
+  { selector: 'edge[kind = "involvedIn"]', style: { 'line-color': edgeColors.involvedIn } },
+  { selector: 'edge[kind = "linkedTo"]', style: { 'line-color': edgeColors.linkedTo, width: 2.5 } },
+  { selector: 'edge[kind = "locatedAt"]', style: { 'line-color': edgeColors.locatedAt, width: 1 } },
+  {
+    selector: 'edge[kind = "associatedWith"]',
+    style: { 'line-color': edgeColors.associatedWith, width: 'mapData(confidence, 1, 5, 1.5, 6)' },
+  },
+  // No dashed lines: they are kept for links predicted by the ML module.
+  { selector: '.faded', style: { opacity: 0.15 } },
+  { selector: '.filtered', style: { display: 'none' } },
+]
+
+// ── Keeping Cytoscape in step with the props ───────────────────────────────
+function sync(): void {
+  if (!cy) return
+  const core = cy
+  const nodeIds = new Set(props.nodes.map((n) => n.id))
+  const edgeIds = new Set(props.edges.map((e) => e.id))
+  const added: ElementDefinition[] = []
+  let startsEmpty = false
+  const spread = Math.sqrt(props.nodes.length) * 80
+
+  core.batch(() => {
+    core.edges().filter((e) => !edgeIds.has(e.id())).remove()
+    core.nodes().filter((n) => !nodeIds.has(n.id())).remove()
+    startsEmpty = core.nodes().empty()
+
+    for (const n of props.nodes) {
+      const existing = core.getElementById(n.id)
+      if (existing.nonempty()) {
+        existing.data(nodeData(n))
+      } else {
+        const position = (!startsEmpty && spawnPoint(n.id)) || scatter(spread)
+        added.push({ group: 'nodes', data: nodeData(n), position })
+      }
+    }
+    for (const e of props.edges) {
+      if (core.getElementById(e.id).empty()) added.push({ group: 'edges', data: edgeData(e) })
+    }
+    core.add(added)
+    applyClasses()
+  })
+
+  if (added.some((a) => a.group === 'nodes')) runLayout(startsEmpty)
+
+  if (tooltip.value && !edgeIds.has(tooltip.value.edgeId)) tooltip.value = null
+}
+
+/** Next to a neighbour already on screen, so an expansion grows out of the expanded node. */
+function spawnPoint(id: string): { x: number; y: number } | undefined {
+  for (const e of props.edges) {
+    const other = e.source === id ? e.target : e.target === id ? e.source : null
+    const neighbour = other ? cy?.getElementById(other) : undefined
+    if (neighbour?.nonempty()) {
+      const { x, y } = neighbour.position()
+      return { x: x + (Math.random() - 0.5) * 40, y: y + (Math.random() - 0.5) * 40 }
+    }
+  }
+  return undefined
+}
+
+/**
+ * Somewhere in a square around the origin. Nodes left at one point would be drawn
+ * on top of each other until the layout moves them, and Cytoscape warns about
+ * every edge between them.
+ */
+function scatter(size: number): { x: number; y: number } {
+  return { x: (Math.random() - 0.5) * size, y: (Math.random() - 0.5) * size }
+}
+
+function applyClasses(): void {
+  if (!cy) return
+  cy.batch(() => {
+    cy!.nodes().forEach((n) => {
+      n.toggleClass('center', n.id() === props.centerId)
+      n.toggleClass('chosen', n.id() === props.selectedId)
+      n.toggleClass('filtered', !props.visibleNodeTypes.includes(n.data('kind')))
+    })
+    cy!.edges().forEach((e) => {
+      e.toggleClass('filtered', !props.visibleEdgeTypes.includes(e.data('kind')))
+    })
+  })
+}
+
+function runLayout(randomize: boolean): void {
+  if (!cy) return
+  layout?.stop()
+  const options: FcoseOptions = {
+    name: 'fcose',
+    quality: 'default',
+    randomize,
+    animate: cy.nodes().length <= ANIMATION_LIMIT,
+    animationDuration: 400,
+    fit: true,
+    padding: 40,
+    nodeDimensionsIncludeLabels: true,
+    idealEdgeLength: 90,
+    nodeRepulsion: 8000,
+  }
+  layout = cy.layout(options)
+  layout.run()
+}
+
+watch(() => [props.nodes, props.edges, props.hiddenNeighbours], sync)
+watch(() => [props.centerId, props.selectedId, props.visibleNodeTypes, props.visibleEdgeTypes], applyClasses, {
+  deep: true,
+})
+
+// ── Edge tooltip ───────────────────────────────────────────────────────────
+const tooltip = ref<{ edgeId: string; x: number; y: number } | null>(null)
+
+const tooltipEdge = computed(() => {
+  const id = tooltip.value?.edgeId
+  return id ? props.edges.find((e) => e.id === id) ?? null : null
+})
+
+function nodeName(id: string): string {
+  return props.nodes.find((n) => n.id === id)?.label ?? id
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') tooltip.value = null
+}
+
+// ── Lifecycle ──────────────────────────────────────────────────────────────
+onMounted(() => {
+  if (!container.value) return
+  cy = cytoscape({
+    container: container.value,
+    style,
+    minZoom: 0.1,
+    maxZoom: 4,
+    boxSelectionEnabled: false,
+    autounselectify: true,
+  })
+
+  cy.on('tap', 'node', (e) => {
+    tooltip.value = null
+    emit('select', e.target.id())
+  })
+  cy.on('dbltap', 'node', (e) => emit('expand', e.target.id()))
+  cy.on('tap', 'edge', (e) => {
+    tooltip.value = { edgeId: e.target.id(), x: e.renderedPosition.x, y: e.renderedPosition.y }
+  })
+  cy.on('tap', (e) => {
+    if (e.target === cy) {
+      tooltip.value = null
+      emit('select', null)
+    }
+  })
+  cy.on('viewport', () => {
+    tooltip.value = null
+  })
+  cy.on('mouseover', 'node', (e) => {
+    cy!.elements().addClass('faded')
+    e.target.closedNeighborhood().removeClass('faded')
+  })
+  cy.on('mouseout', 'node', () => {
+    cy!.elements().removeClass('faded')
+  })
+
+  resizeObserver = new ResizeObserver(() => cy?.resize())
+  resizeObserver.observe(container.value)
+  window.addEventListener('keydown', onKeydown)
+  sync()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  resizeObserver?.disconnect()
+  layout?.stop()
+  cy?.destroy()
+  cy = null
+})
+
+// ── Toolbar actions ────────────────────────────────────────────────────────
+function fit(): void {
+  cy?.fit(undefined, 40)
+}
+
+function relayout(): void {
+  runLayout(true)
+}
+
+/** The whole graph, not only the visible part, at twice the screen resolution. */
+async function exportPng(): Promise<Blob | null> {
+  if (!cy) return null
+  return cy.png({ output: 'blob-promise', full: true, scale: 2, bg: graphBackground })
+}
+
+defineExpose({ fit, relayout, exportPng })
+</script>
+
+<template>
+  <div class="graph-canvas">
+    <div ref="container" class="cy" />
+    <div
+      v-if="tooltip && tooltipEdge"
+      class="edge-tooltip"
+      :style="{ left: `${tooltip.x + 12}px`, top: `${tooltip.y + 12}px` }"
+      role="tooltip"
+    >
+      <div class="tooltip-title">{{ edgeTypeLabels[tooltipEdge.type] }}</div>
+      <div class="tooltip-ends">{{ nodeName(tooltipEdge.source) }} — {{ nodeName(tooltipEdge.target) }}</div>
+      <div v-if="tooltipEdge.roles?.length" class="tooltip-row">
+        <span class="tooltip-label">Roles</span> {{ tooltipEdge.roles.map(labelForEventRole).join(', ') }}
+      </div>
+      <template v-if="tooltipEdge.type === 'associatedWith'">
+        <div v-if="tooltipEdge.associationType" class="tooltip-row">
+          <span class="tooltip-label">Type</span> {{ labelForAssociationType(tooltipEdge.associationType) }}
+        </div>
+        <div v-if="tooltipEdge.confidence" class="tooltip-row">
+          <span class="tooltip-label">Confidence</span>
+          {{ tooltipEdge.confidence }} — {{ labelForConfidence(tooltipEdge.confidence) }}
+        </div>
+      </template>
+      <div v-if="tooltipEdge.note" class="tooltip-note">{{ tooltipEdge.note }}</div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.graph-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.cy {
+  position: absolute;
+  inset: 0;
+}
+
+.edge-tooltip {
+  position: absolute;
+  z-index: 10;
+  max-width: 280px;
+  padding: 8px 10px;
+  background: #1a1d27;
+  border: 1px solid #2d3148;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  pointer-events: none;
+}
+
+.tooltip-title {
+  font-weight: 600;
+  color: #a5b4fc;
+  margin-bottom: 2px;
+}
+
+.tooltip-ends {
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+
+.tooltip-row { color: #e2e8f0; }
+.tooltip-label { color: #94a3b8; margin-right: 4px; }
+
+.tooltip-note {
+  margin-top: 4px;
+  color: #cbd5e1;
+  white-space: pre-line;
+}
+</style>

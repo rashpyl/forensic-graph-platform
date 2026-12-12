@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
+import { useGraphStore } from '@/stores/graph'
 import { onUnauthorized } from '@/services/apiClient'
 import NewPersonDialog from '@/components/NewPersonDialog.vue'
 import AboutModal from '@/components/AboutModal.vue'
@@ -16,6 +17,15 @@ const route = useRoute()
 const router = useRouter()
 
 const isMapRoute = computed(() => route.name === 'map')
+
+// Back to the graph that was open, rather than to an empty Graph page.
+const graphStore = useGraphStore()
+const graphLink = computed(() =>
+  graphStore.centerId
+    ? { name: 'graph', query: { node: graphStore.centerId, depth: String(graphStore.depth) } }
+    : { name: 'graph' },
+)
+
 const showChrome = computed(() => isAuthenticated.value && !route.meta.public)
 
 // Any 401 from the API (session expired, account deactivated) returns to login.
@@ -44,6 +54,7 @@ function startNewEvent() {
       <nav class="topbar-links">
         <RouterLink to="/" class="nav-link" :class="{ active: isMapRoute }">Map</RouterLink>
         <RouterLink to="/persons" class="nav-link" active-class="active">Persons</RouterLink>
+        <RouterLink :to="graphLink" class="nav-link" :class="{ active: route.name === 'graph' }">Graph</RouterLink>
         <RouterLink v-if="isAdmin" to="/admin/users" class="nav-link" active-class="active">Users</RouterLink>
         <RouterLink v-if="isAdmin" to="/admin/audit" class="nav-link" active-class="active">Audit log</RouterLink>
       </nav>
