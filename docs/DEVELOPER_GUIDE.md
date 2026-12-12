@@ -91,24 +91,29 @@ Domain exceptions bubble up and `GlobalExceptionHandler` maps them:
 | `ConflictException`          | 409         |
 | `DbUpdateException` with a PostgreSQL foreign-key (`23503`) or unique (`23505`) violation | 409 ("The data was changed at the same time, please try again.") |
 | `ValidationFailedException`  | 400         |
+| `QueryTimeoutException`      | 503 (a graph query exceeded 5 s) |
 | Anything else                | 500         |
 
 Services check foreign keys and uniqueness before saving, so the database only
 reports those violations when two requests change the same rows at once — for
 example two analysts associating the same pair of persons simultaneously.
 
-**Endpoints added for places and associations:**
+**Endpoints added for places, associations and the graph:**
 
 | Method | Path | Access | Response |
 |--------|------|--------|----------|
 | GET    | `/api/events?types=theft&types=fraud` | signed in | events of any of the given types; no `types` = all |
+| GET    | `/api/events/map-points?from=&to=&types=` | signed in | `{ items, truncated }`: every event with coordinates as a light marker, newest first, no paging; at most 50 000 (`truncated` = more matched) |
 | GET    | `/api/locations/{id}` | signed in | `LocationDto` with its events, newest first; 404 if missing |
 | GET    | `/api/persons/{id}/associations` | signed in | `PersonAssociationDto[]`, strongest confidence first |
 | POST   | `/api/persons/{id}/associations` | `CanEdit` | 201 + DTO; 404 unknown person, 409 self or existing pair |
 | PUT    | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 200 + DTO; 409 on a stale `version` |
 | DELETE | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 204; 404 if the pair is not associated |
+| GET    | `/api/graph/neighborhood?node=event:{id}&depth=1&limit=150` | signed in | `GraphDto`: nodes within `depth` (1–3) edges, at most `limit` (10–300), nearest first; 400 bad input, 404 unknown node, 503 after 5 s |
 
 `types` is a repeated query key (`types=a&types=b`), not `types[]=`.
+The map loads its markers from `map-points` (the paged list stops at 200
+per page); the full event is fetched only when a marker is clicked.
 `LocationsController` is read-only: locations are created and removed only
 by `CrimeEventService` (section 3.7). An association DTO is always seen from
 the person in the URL: `otherPersonId` and `otherPersonName` describe the
@@ -201,6 +206,10 @@ hostnames and get confusing preflight failures. Credentials are allowed
   accounts is recorded with user, time and old/new values, in the same
   transaction as the change. A database trigger rejects UPDATE, DELETE
   and TRUNCATE on the log.
+- **Hand-written SQL in migrations:** the audit trigger
+  (`AuditLogAndRowVersion`) and the `graph_edges` view (`GraphEdgesView`)
+  are created with raw SQL and are not part of the EF model. When squashing
+  migrations, copy both into the new initial migration by hand.
 - **Concurrent edits:** events and persons carry a row version
   (PostgreSQL `xmin`). Saving over someone else's newer change returns
   409 Conflict instead of silently overwriting it.
