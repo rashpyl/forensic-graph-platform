@@ -3,6 +3,9 @@ import { computed, ref } from 'vue'
 import axios from 'axios'
 import { authApi } from '@/services/authApi'
 import type { CurrentUserDto } from '@/types/api'
+import { useEventsStore } from './events'
+import { useGraphStore } from './graph'
+import { usePersonsStore } from './persons'
 
 /**
  * The signed-in user and what they may do.
@@ -42,17 +45,26 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = await authApi.login(email, password)
   }
 
+  /** Drops what was loaded for the signed-out user, so the next one does not see it. */
+  function forgetUserData(): void {
+    useEventsStore().reset()
+    usePersonsStore().reset()
+    useGraphStore().reset()
+  }
+
   async function logout(): Promise<void> {
     try {
       await authApi.logout()
     } finally {
       user.value = null
+      forgetUserData()
     }
   }
 
   /** Called when any request comes back 401: the session expired or was revoked. */
   function sessionExpired(): void {
     user.value = null
+    forgetUserData()
   }
 
   return {

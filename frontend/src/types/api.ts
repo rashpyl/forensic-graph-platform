@@ -237,3 +237,64 @@ export interface AuditQuery {
   page?: number
   pageSize?: number
 }
+
+/** Node kinds of the graph. Node ids look like `"{type}:{entityId}"`. */
+export type GraphNodeType = 'event' | 'person' | 'location'
+
+/** Edge kinds of the graph. Every edge is undirected. */
+export type GraphEdgeType = 'involvedIn' | 'linkedTo' | 'locatedAt' | 'associatedWith'
+
+/**
+ * One node of <c>GET /api/graph/neighborhood</c> or <c>/path</c>. Event fields are set
+ * only for events, <c>address</c> and <c>eventCount</c> only for locations.
+ */
+export interface GraphNodeDto {
+  id: string
+  type: GraphNodeType
+  entityId: string
+  /** Event title, person name, or location address (coordinates when there is none). */
+  label: string
+  /** Edges from the start node; on a path, the step number. */
+  depth: number
+  eventType?: EventType | null
+  severity?: number | null
+  occurredAt?: string | null
+  address?: string | null
+  /** All events at the location, including those not in the graph. */
+  eventCount?: number | null
+  /** Neighbours of this node left out of this response by the depth or the limit. */
+  hiddenNeighbours: number
+}
+
+/**
+ * One undirected edge. The id does not depend on the direction the edge was reached
+ * from, so graphs from several requests merge without duplicates.
+ */
+export interface GraphEdgeDto {
+  id: string
+  source: string
+  target: string
+  type: GraphEdgeType
+  /** <c>involvedIn</c>: every role of the person in the event. */
+  roles?: EventRole[] | null
+  /** <c>linkedTo</c> and <c>associatedWith</c>. */
+  note?: string | null
+  associationType?: AssociationType | null
+  /** <c>associatedWith</c>: 1 (unconfirmed lead) to 5 (confirmed). */
+  confidence?: number | null
+}
+
+export interface GraphDto {
+  nodes: GraphNodeDto[]
+  edges: GraphEdgeDto[]
+  /** True when the node limit cut off part of the graph; the nearest nodes are kept. */
+  truncated: boolean
+}
+
+/** The shortest path: nodes in order from the start (<c>depth</c> is the step) and its edges. */
+export interface GraphPathDto {
+  /** False when no path fits the maximum depth; nodes and edges are then empty. */
+  found: boolean
+  nodes: GraphNodeDto[]
+  edges: GraphEdgeDto[]
+}

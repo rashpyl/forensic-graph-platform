@@ -55,6 +55,12 @@ export const usePersonsStore = defineStore('persons', () => {
     persons.value = persons.value.filter((p) => p.id !== id)
   }
 
+  /** Forgets everything loaded, e.g. on sign-out. */
+  function reset(): void {
+    persons.value = []
+    error.value = null
+  }
+
   return {
     persons,
     isLoading,
@@ -64,5 +70,6 @@ export const usePersonsStore = defineStore('persons', () => {
     create,
     update,
     remove,
+    reset,
   }
 })

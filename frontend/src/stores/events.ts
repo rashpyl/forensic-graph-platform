@@ -69,6 +69,14 @@ export const useEventsStore = defineStore('events', () => {
     selected.value = null
   }
 
+  /** Forgets everything loaded, e.g. on sign-out. */
+  function reset(): void {
+    points.value = []
+    truncated.value = false
+    selected.value = null
+    error.value = null
+  }
+
   async function create(body: CrimeEventWriteDto): Promise<CrimeEventDto> {
     const created = await eventsApi.create(body)
     const point = toMapPoint(created)
@@ -156,6 +164,7 @@ export const useEventsStore = defineStore('events', () => {
     select,
     refreshSelected,
     clearSelection,
+    reset,
     create,
     update,
     remove,
