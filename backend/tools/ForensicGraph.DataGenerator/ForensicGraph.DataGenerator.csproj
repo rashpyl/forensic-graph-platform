@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ForensicGraph.DataGenerator</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ForensicGraph.Domain\ForensicGraph.Domain.csproj" />
+    <ProjectReference Include="..\..\src\ForensicGraph.Infrastructure\ForensicGraph.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

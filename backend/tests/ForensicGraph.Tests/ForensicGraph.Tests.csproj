@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\ForensicGraph.Application\ForensicGraph.Application.csproj" />
     <ProjectReference Include="..\..\src\ForensicGraph.Infrastructure\ForensicGraph.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\ForensicGraph.Api\ForensicGraph.Api.csproj" />
+    <ProjectReference Include="..\..\tools\ForensicGraph.DataGenerator\ForensicGraph.DataGenerator.csproj" />
   </ItemGroup>
 
 </Project>

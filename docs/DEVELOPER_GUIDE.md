@@ -20,6 +20,8 @@ forensic-graph-platform/
 │       └── ForensicGraph.Api/            ASP.NET Core controllers, DI wiring
 ├── backend/tests/
 │   └── ForensicGraph.Tests/              xUnit tests
+├── backend/tools/
+│   └── ForensicGraph.DataGenerator/      Synthetic data generator (CLI)
 ├── frontend/
 │   └── src/
 │       ├── views/                        Route-level pages
@@ -206,7 +208,8 @@ hostnames and get confusing preflight failures. Credentials are allowed
 - **Audit log:** every change to events, persons, assignments, links and
   accounts is recorded with user, time and old/new values, in the same
   transaction as the change. A database trigger rejects UPDATE, DELETE
-  and TRUNCATE on the log.
+  and TRUNCATE on the log. The synthetic data generator (§3.9) writes
+  without the audit interceptor on purpose: a bulk load is not a user action.
 - **Hand-written SQL in migrations:** the audit trigger
   (`AuditLogAndRowVersion`) and the `graph_edges` view (`GraphEdgesView`)
   are created with raw SQL and are not part of the EF model. When squashing
@@ -259,6 +262,31 @@ update changes only the type, confidence and note via
 `PersonAssociation.Update`, comparing the row version first. The audit
 entry's `EntityId` is `"{personAId}/{personBId}"`; `AuditLogReader` finds it
 when filtering by either person's id.
+
+### 3.9 Synthetic data generator
+`backend/tools/ForensicGraph.DataGenerator` fills a separate database with a
+synthetic criminal network for benchmarks and, later, link-prediction
+experiments. It builds entities with the domain factories, so the data obeys
+the same rules as data entered through the API; locations are assigned with
+`Location.FindNearest` in the order the events were created. Next to the
+database it writes `ground_truth.json`: crews, associations left unrecorded,
+noise associations, series and officers.
+
+```bash
+dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
+  --connection "Host=localhost;Port=5433;Database=forensic_bench;Username=forensic;Password=forensic" \
+  --events 10000 --seed 42
+```
+
+- The same `--events`, `--seed` and `--no-officers` give the same rows and ids.
+- A database that already has events, persons or locations is refused unless
+  `--wipe` is given; `--wipe` empties the data tables, not users or the audit log.
+- No audit rows are written (see §3.6).
+- A new required field or a new relation in the domain model needs a change
+  in the generator and its tests too.
+
+Options, the data model and the ground-truth format are described in
+`backend/tools/ForensicGraph.DataGenerator/README.md`.
 
 ---
 
@@ -399,8 +427,15 @@ dotnet test backend/src/ForensicGraph.sln
 ```
 
 xUnit is the test framework. Application services use in-memory
-substitutes for repositories; the Infrastructure layer uses the
-Testcontainers-backed Postgres for integration tests where relevant.
+substitutes for repositories. Integration tests (API security, graph,
+data generator) need PostgreSQL and are skipped unless `FG_TEST_POSTGRES`
+points at a server where the user may create databases; each test creates
+its own `fg_test_…` database and drops it afterwards:
+
+```bash
+FG_TEST_POSTGRES="Host=localhost;Port=5433;Username=forensic;Password=forensic" \
+  dotnet test backend/src/ForensicGraph.sln
+```
 
 ### 6.2 Frontend
 

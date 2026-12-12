@@ -106,6 +106,8 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) — using the application.
 - [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) — architecture, conventions and the
   security model (section 3.6).
+- [`backend/tools/ForensicGraph.DataGenerator/README.md`](backend/tools/ForensicGraph.DataGenerator/README.md)
+  — synthetic data for benchmarks and link-prediction experiments.
 
 ### Tests
 
