@@ -110,6 +110,7 @@ example two analysts associating the same pair of persons simultaneously.
 | PUT    | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 200 + DTO; 409 on a stale `version` |
 | DELETE | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 204; 404 if the pair is not associated |
 | GET    | `/api/graph/neighborhood?node=event:{id}&depth=1&limit=150` | signed in | `GraphDto`: nodes within `depth` (1–3) edges, at most `limit` (10–300), nearest first; 400 bad input, 404 unknown node, 503 after 5 s |
+| GET    | `/api/graph/path?from=person:{id}&to=event:{id}&maxDepth=4` | signed in | `GraphPathDto`: shortest path of at most `maxDepth` (1–6) edges, bidirectional BFS; `found: false` if none; 400 bad input, 404 unknown node, 503 after 5 s |
 
 `types` is a repeated query key (`types=a&types=b`), not `types[]=`.
 The map loads its markers from `map-points` (the paged list stops at 200

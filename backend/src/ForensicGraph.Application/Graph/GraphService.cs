@@ -11,6 +11,7 @@ namespace ForensicGraph.Application.Graph;
 public sealed class GraphService
 {
     public const string NeighborhoodTooLarge = "The graph around this node is too large, reduce the depth.";
+    public const string PathSearchTooLarge = "The path search is too large, reduce the maximum depth.";
 
     private readonly IGraphRepository _repository;
 
@@ -58,6 +59,126 @@ public sealed class GraphService
         {
             throw new QueryTimeoutException(NeighborhoodTooLarge, ex);
         }
+    }
+
+    /// <summary>
+    /// The shortest path from <see cref="GraphPathQuery.From"/> to <see cref="GraphPathQuery.To"/>
+    /// of at most <see cref="GraphPathQuery.MaxDepth"/> edges. No such path is a normal
+    /// result with <see cref="GraphPathDto.Found"/> false.
+    /// </summary>
+    public async Task<GraphPathDto> GetPathAsync(GraphPathQuery query, CancellationToken cancellationToken)
+    {
+        var from = GraphNodeRef.Parse(query.From);
+        var to = GraphNodeRef.Parse(query.To);
+        if (query.MaxDepth is < GraphPathQuery.LowestMaxDepth or > GraphPathQuery.HighestMaxDepth)
+        {
+            throw new ValidationFailedException(
+                [$"MaxDepth must be between {GraphPathQuery.LowestMaxDepth} and {GraphPathQuery.HighestMaxDepth}."]);
+        }
+
+        foreach (var node in new[] { from, to })
+        {
+            if (!await _repository.ExistsAsync(node, cancellationToken))
+            {
+                throw new NotFoundException("Graph node", node);
+            }
+        }
+
+        try
+        {
+            var path = await FindPathAsync(from, to, query.MaxDepth, cancellationToken);
+            if (path is null)
+            {
+                return new GraphPathDto();
+            }
+
+            var graph = await BuildAsync(
+                path.Select((node, step) => new GraphWalkRow(node, step)).ToList(), truncated: false, cancellationToken);
+            return new GraphPathDto { Found = true, Nodes = graph.Nodes, Edges = graph.Edges };
+        }
+        catch (QueryTimeoutException ex)
+        {
+            throw new QueryTimeoutException(PathSearchTooLarge, ex);
+        }
+    }
+
+    /// <summary>
+    /// Bidirectional breadth-first search. Each step adds one level to the smaller of the two
+    /// frontiers with one query, so a hub at one end does not blow up the search; a recursive
+    /// CTE cannot remember visited nodes and took seconds on hubs. Returns the nodes from
+    /// <paramref name="from"/> to <paramref name="to"/>, or null when the path is longer than
+    /// <paramref name="maxDepth"/>.
+    /// </summary>
+    private async Task<IReadOnlyList<GraphNodeRef>?> FindPathAsync(
+        GraphNodeRef from, GraphNodeRef to, int maxDepth, CancellationToken cancellationToken)
+    {
+        if (from == to)
+        {
+            return [from];
+        }
+
+        // Each side maps a visited node to the node it was reached from; the start maps to itself.
+        var fromSide = new Dictionary<GraphNodeRef, GraphNodeRef> { [from] = from };
+        var toSide = new Dictionary<GraphNodeRef, GraphNodeRef> { [to] = to };
+        List<GraphNodeRef> fromFrontier = [from];
+        List<GraphNodeRef> toFrontier = [to];
+
+        for (var length = 1; length <= maxDepth && fromFrontier.Count > 0 && toFrontier.Count > 0; length++)
+        {
+            var growFrom = fromFrontier.Count <= toFrontier.Count;
+            var (frontier, visited, other) = growFrom
+                ? (fromFrontier, fromSide, toSide)
+                : (toFrontier, toSide, fromSide);
+
+            var next = new List<GraphNodeRef>();
+            GraphNodeRef? meeting = null;
+            foreach (var step in await _repository.ExpandAsync(frontier, cancellationToken))
+            {
+                if (visited.TryAdd(step.To, step.From))
+                {
+                    next.Add(step.To);
+                    if (meeting is null && other.ContainsKey(step.To))
+                    {
+                        meeting = step.To;
+                    }
+                }
+            }
+
+            if (meeting is { } m)
+            {
+                return Join(m, fromSide, toSide);
+            }
+
+            if (growFrom)
+            {
+                fromFrontier = next;
+            }
+            else
+            {
+                toFrontier = next;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Follows the parents from the meeting node back to both ends.</summary>
+    private static List<GraphNodeRef> Join(
+        GraphNodeRef meeting, Dictionary<GraphNodeRef, GraphNodeRef> fromSide, Dictionary<GraphNodeRef, GraphNodeRef> toSide)
+    {
+        var path = new List<GraphNodeRef> { meeting };
+        for (var n = meeting; fromSide[n] != n; n = fromSide[n])
+        {
+            path.Add(fromSide[n]);
+        }
+
+        path.Reverse();
+        for (var n = meeting; toSide[n] != n; n = toSide[n])
+        {
+            path.Add(toSide[n]);
+        }
+
+        return path;
     }
 
     private async Task<GraphDto> BuildAsync(

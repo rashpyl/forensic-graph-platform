@@ -33,4 +33,18 @@ public sealed class GraphController : ControllerBase
     {
         return _service.GetNeighborhoodAsync(query, cancellationToken);
     }
+
+    /// <summary>
+    /// Returns the shortest path between <c>from</c> and <c>to</c> of at most <c>maxDepth</c>
+    /// edges (1–6). No such path is not an error: the response has <c>found: false</c>.
+    /// </summary>
+    [HttpGet("path", Name = "GetGraphPath")]
+    [ProducesResponseType(typeof(GraphPathDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public Task<GraphPathDto> ShortestPath([FromQuery] GraphPathQuery query, CancellationToken cancellationToken)
+    {
+        return _service.GetPathAsync(query, cancellationToken);
+    }
 }

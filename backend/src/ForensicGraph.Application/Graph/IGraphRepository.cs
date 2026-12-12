@@ -18,6 +18,13 @@ public interface IGraphRepository
     Task<IReadOnlyList<GraphWalkRow>> WalkAsync(
         GraphNodeRef start, int maxDepth, int take, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every neighbour of every node in <paramref name="frontier"/>: one row per distinct
+    /// (node, neighbour) pair, in a fixed order so the search result is repeatable.
+    /// </summary>
+    Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
+        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken);
+
     Task<GraphNodeData> GetNodesAsync(IReadOnlyCollection<GraphNodeRef> nodes, CancellationToken cancellationToken);
 
     /// <summary>
@@ -33,6 +40,8 @@ public interface IGraphRepository
 }
 
 public sealed record GraphWalkRow(GraphNodeRef Node, int Depth);
+
+public sealed record GraphStepRow(GraphNodeRef From, GraphNodeRef To);
 
 public sealed record GraphEventRow(
     Guid Id, string Title, EventType EventType, int Severity, DateTime OccurredAt, Guid? LocationId);

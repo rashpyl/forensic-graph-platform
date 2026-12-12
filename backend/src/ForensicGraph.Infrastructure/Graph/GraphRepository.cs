@@ -8,7 +8,8 @@ namespace ForensicGraph.Infrastructure.Graph;
 
 /// <summary>
 /// <see cref="IGraphRepository"/> on PostgreSQL. The walk is one recursive CTE over the
-/// <c>graph_edges</c> view; node attributes and edges are ordinary queries by id lists.
+/// <c>graph_edges</c> view, the path search one query per BFS level; node attributes and
+/// edges are ordinary queries by id lists.
 /// </summary>
 public sealed class GraphRepository : IGraphRepository
 {
@@ -52,6 +53,24 @@ public sealed class GraphRepository : IGraphRepository
                 LIMIT {take}
                 """).ToListAsync(cancellationToken);
             return rows.Select(r => new GraphWalkRow(new GraphNodeRef(r.NodeType, r.NodeId), r.Depth)).ToList();
+        });
+
+    public Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
+        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken) =>
+        WithTimeoutAsync<IReadOnlyList<GraphStepRow>>(async () =>
+        {
+            var ids = frontier.Select(n => n.EntityId).Distinct().ToArray();
+            var rows = await _db.Database.SqlQuery<StepRow>($"""
+                SELECT DISTINCT src_type AS "FromType", src_id AS "FromId", dst_type AS "ToType", dst_id AS "ToId"
+                FROM graph_edges
+                WHERE src_id = ANY({ids}) AND dst_id IS NOT NULL
+                ORDER BY 1, 2, 3, 4
+                """).ToListAsync(cancellationToken);
+            var wanted = frontier.ToHashSet();
+            return rows
+                .Select(r => new GraphStepRow(new GraphNodeRef(r.FromType, r.FromId), new GraphNodeRef(r.ToType, r.ToId)))
+                .Where(r => wanted.Contains(r.From))
+                .ToList();
         });
 
     public Task<GraphNodeData> GetNodesAsync(
@@ -142,6 +161,14 @@ public sealed class GraphRepository : IGraphRepository
         public string NodeType { get; init; } = string.Empty;
         public Guid NodeId { get; init; }
         public int Depth { get; init; }
+    }
+
+    private sealed class StepRow
+    {
+        public string FromType { get; init; } = string.Empty;
+        public Guid FromId { get; init; }
+        public string ToType { get; init; } = string.Empty;
+        public Guid ToId { get; init; }
     }
 
     private sealed class DegreeRow

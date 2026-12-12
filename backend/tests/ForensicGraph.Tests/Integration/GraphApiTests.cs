@@ -41,6 +41,26 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
     }
 
     [SkippableFact]
+    public async Task Path_is_found_within_max_depth_only()
+    {
+        Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
+        var g = await CreateGraphAsync();
+
+        var path = await _s.Viewer.Http.GetFromJsonAsync<JsonElement>(
+            $"/api/graph/path?from={g.Petr}&to={g.Third}&maxDepth=4");
+        var tooShort = await _s.Viewer.Http.GetFromJsonAsync<JsonElement>(
+            $"/api/graph/path?from={g.Petr}&to={g.Third}&maxDepth=2");
+
+        Assert.True(path.GetProperty("found").GetBoolean());
+        Assert.Equal([g.Petr, g.Anna, g.Second, g.Third],
+            path.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()!).ToArray());
+        Assert.Equal(["associatedWith", "involvedIn", "linkedTo"],
+            path.GetProperty("edges").EnumerateArray().Select(e => e.GetProperty("type").GetString()!).Order().ToArray());
+        Assert.False(tooShort.GetProperty("found").GetBoolean());
+        Assert.Empty(tooShort.GetProperty("nodes").EnumerateArray());
+    }
+
+    [SkippableFact]
     public async Task Bad_input_unknown_node_and_access()
     {
         Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
@@ -51,12 +71,16 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
         var unknown = await _s.Viewer.GetAsync($"/api/graph/neighborhood?node=person:{Guid.NewGuid()}");
         var anonymous = await _s.Factory.Anonymous().GetAsync($"/api/graph/neighborhood?node={g.First}");
         var viewer = await _s.Viewer.GetAsync($"/api/graph/neighborhood?node={g.First}");
+        var pathTooDeep = await _s.Viewer.GetAsync($"/api/graph/path?from={g.First}&to={g.Petr}&maxDepth=7");
+        var pathUnknown = await _s.Viewer.GetAsync($"/api/graph/path?from={g.First}&to=event:{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.BadRequest, tooDeep.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.OK, viewer.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, pathTooDeep.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, pathUnknown.StatusCode);
     }
 
     private sealed record Graph(string First, string Second, string Third, string Place, string Anna, string Petr);

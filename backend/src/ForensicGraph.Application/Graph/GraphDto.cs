@@ -61,3 +61,14 @@ public sealed record GraphEdgeDto
     public AssociationType? AssociationType { get; init; }
     public int? Confidence { get; init; }
 }
+
+/// <summary>
+/// The shortest path between two nodes: its nodes in order from the start (<see cref="GraphNodeDto.Depth"/>
+/// is the step number) and its edges. Empty with <see cref="Found"/> false when no path fits the depth.
+/// </summary>
+public sealed record GraphPathDto
+{
+    public bool Found { get; init; }
+    public IReadOnlyList<GraphNodeDto> Nodes { get; init; } = [];
+    public IReadOnlyList<GraphEdgeDto> Edges { get; init; } = [];
+}
