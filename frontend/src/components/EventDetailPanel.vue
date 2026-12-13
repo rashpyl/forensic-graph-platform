@@ -242,7 +242,12 @@ function close() {
           :style="{ background: colorForSeverity(selected.severity) }"
           :title="labelForSeverity(selected.severity)"
         >{{ selected.severity }}</span>
-        <h2 class="panel-title">{{ selected.title }}</h2>
+        <div class="title-block">
+          <h2 class="panel-title">{{ selected.title }}</h2>
+          <RouterLink class="text-link" :to="{ name: 'graph', query: { node: `event:${selected.id}` } }">
+            Show in graph
+          </RouterLink>
+        </div>
       </div>
       <div class="header-actions">
         <button v-if="canEdit" class="btn ghost small" @click="edit">✎ Edit</button>
@@ -291,6 +296,12 @@ function close() {
               >
                 {{ isPlaceOpen ? '▾' : '▸' }} {{ place.events.length }} events at this place
               </button>
+              <RouterLink
+                class="text-link"
+                :to="{ name: 'graph', query: { node: `location:${selected.locationId}` } }"
+              >
+                Show place in graph
+              </RouterLink>
             </span>
           </div>
           <ul v-if="isPlaceOpen && otherPlaceEvents.length" class="place-events">
@@ -476,6 +487,16 @@ function close() {
   flex-shrink: 0;
 }
 
+.title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title-block .text-link { font-size: 0.8rem; }
+
 .panel-title {
   font-size: 0.95rem;
   font-weight: 600;
@@ -541,17 +562,20 @@ function close() {
   gap: 2px;
 }
 
-.place-toggle {
+.place-toggle,
+.text-link {
   background: none;
   border: none;
   padding: 0;
   color: #a5b4fc;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.place-toggle:hover { text-decoration: underline; }
+.place-toggle:hover,
+.text-link:hover { text-decoration: underline; }
 
 .place-events {
   list-style: none;

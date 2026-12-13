@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
 import { usePersonsStore } from '@/stores/persons'
@@ -14,9 +15,12 @@ import type { PersonDto } from '@/types/api'
  * The map is the primary UX; this page exists so the user can browse and
  * groom the person catalogue without going through an event assignment.
  * Clicking a name expands the row with the person's associations and,
- * for editors, the edit and delete actions.
+ * for editors, the edit and delete actions. `?person={id}` (e.g. Open on the
+ * Graph page) expands that person's row.
  */
 
+const route = useRoute()
+const router = useRouter()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
@@ -25,6 +29,7 @@ const { isNewPersonDialogOpen } = storeToRefs(uiStore)
 
 const query = ref('')
 const deleteError = ref<string | null>(null)
+const openError = ref<string | null>(null)
 const expanded = ref(new Set<string>())
 /** Per-person counter; bumping it makes that person's association list reload. */
 const refreshKeys = ref<Record<string, number>>({})
@@ -50,8 +55,21 @@ onMounted(async () => {
     await personsStore.fetchAll()
   } catch {
     // error state surfaces via the store.
+    return
   }
+  // Only now: the full list would replace a person loaded on its own.
+  await openPersonFromQuery()
 })
+
+watch(() => route.query.person, () => void openPersonFromQuery())
+
+/** Opens the person in `?person=` and drops the parameter, so it is not applied again. */
+async function openPersonFromQuery(): Promise<void> {
+  const id = route.query.person
+  if (typeof id !== 'string') return
+  void router.replace({ query: { ...route.query, person: undefined } })
+  await openPerson(id)
+}
 
 function toggle(id: string): void {
   if (expanded.value.has(id)) {
@@ -75,10 +93,13 @@ watch(isNewPersonDialogOpen, (open) => {
 
 /** Expands the given person's row and scrolls to it, clearing a filter that hides it. */
 async function openPerson(id: string): Promise<void> {
+  openError.value = null
   if (!persons.value.some((p) => p.id === id)) {
+    // Beyond the first page, or created since the list was loaded.
     try {
-      await personsStore.fetchAll()
-    } catch {
+      await personsStore.fetchOne(id)
+    } catch (err) {
+      openError.value = formatApiError(err)
       return
     }
   }
@@ -132,6 +153,7 @@ async function remove(p: PersonDto) {
     <div v-else-if="error" class="status error">Could not load persons: {{ error }}</div>
 
     <div v-if="deleteError" class="status error">{{ deleteError }}</div>
+    <div v-if="openError" class="status error">Could not open the person: {{ openError }}</div>
 
     <div v-if="!isLoading && !error" class="table-wrap">
       <table class="persons-table">
@@ -173,10 +195,16 @@ async function remove(p: PersonDto) {
             <tr v-if="expanded.has(p.id)" class="detail-row">
               <td colspan="4">
                 <div class="detail">
-                  <div v-if="canEdit" class="detail-actions">
-                    <button class="btn small ghost" @click="uiStore.openEditPersonDialog(p)">
+                  <div class="detail-actions">
+                    <button v-if="canEdit" class="btn small ghost" @click="uiStore.openEditPersonDialog(p)">
                       ✎ Edit person
                     </button>
+                    <RouterLink
+                      class="btn small ghost"
+                      :to="{ name: 'graph', query: { node: `person:${p.id}` } }"
+                    >
+                      Show in graph
+                    </RouterLink>
                   </div>
 
                   <PersonAssociations
@@ -438,6 +466,7 @@ async function remove(p: PersonDto) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  text-decoration: none;
 }
 
 .btn.primary { background: #6366f1; color: white; }

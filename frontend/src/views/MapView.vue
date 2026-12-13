@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster'
@@ -10,6 +11,7 @@ import { storeToRefs } from 'pinia'
 import { useEventsStore } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { useUiStore } from '@/stores/ui'
+import { formatApiError } from '@/services/apiError'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
 import type { EventType, MapPointDto } from '@/types/api'
@@ -30,8 +32,12 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
  * When the user hits "New Event" in the navbar the UI store flips into
  * <c>isPickingLocation</c> mode: the map swaps its cursor + click handler
  * to capture a lat/lng pair and hands it off to <see cref="NewEventDialog"/>.
+ *
+ * `?event={id}` (e.g. Open on the Graph page) selects that event and flies to it.
  */
 
+const route = useRoute()
+const router = useRouter()
 const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
@@ -151,6 +157,24 @@ function handleEscape(e: KeyboardEvent) {
   }
 }
 
+/** The event in `?event=` could not be opened. */
+const openError = ref<string | null>(null)
+
+/** Selects the event in `?event=` and drops the parameter, so it is not applied again. */
+async function openEventFromQuery(): Promise<void> {
+  const id = route.query.event
+  if (typeof id !== 'string') return
+  void router.replace({ query: { ...route.query, event: undefined } })
+  openError.value = null
+  try {
+    await eventsStore.select(id)
+  } catch (err) {
+    openError.value = formatApiError(err)
+  }
+}
+
+watch(() => route.query.event, () => void openEventFromQuery())
+
 onMounted(async () => {
   if (!mapContainer.value) return
 
@@ -175,6 +199,8 @@ onMounted(async () => {
 
   map.on('click', handleMapClick)
   window.addEventListener('keydown', handleEscape)
+  // Not after the points: the event and the panel need only the map.
+  void openEventFromQuery()
 
   try {
     await Promise.all([
@@ -191,8 +217,9 @@ watch(visibleEvents, () => {
   refreshMarkers()
 })
 
-// When a newly-created event is picked in the store, gently pan/zoom to it.
+// When an event is selected (a new one, or one opened by a link), gently pan/zoom to it.
 watch(selected, (event) => {
+  if (event) openError.value = null
   if (event && typeof event.latitude === 'number' && typeof event.longitude === 'number' && map) {
     map.flyTo([event.latitude, event.longitude], Math.max(map.getZoom(), 11), { duration: 0.6 })
   }
@@ -217,6 +244,9 @@ onBeforeUnmount(() => {
     <div v-else-if="isLoading" class="map-status loading">Loading events…</div>
     <div v-else-if="error" class="map-status error">
       Could not load events: {{ error }}
+    </div>
+    <div v-else-if="openError" class="map-status error">
+      Could not open the event: {{ openError }}
     </div>
     <div v-else-if="truncated" class="map-status warning">
       Only the newest {{ points.length.toLocaleString('en') }} events are shown on the map.

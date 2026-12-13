@@ -29,6 +29,15 @@ export const usePersonsStore = defineStore('persons', () => {
     }
   }
 
+  /** Loads one person into the list, e.g. for a link to someone beyond the first page. */
+  async function fetchOne(id: string): Promise<PersonDto> {
+    const person = await personsApi.get(id)
+    const index = persons.value.findIndex((p) => p.id === id)
+    if (index >= 0) persons.value.splice(index, 1, person)
+    else persons.value.push(person)
+    return person
+  }
+
   async function search(q: string): Promise<PersonDto[]> {
     const page = await personsApi.list({ q, pageSize: 20 })
     return page.items
@@ -66,6 +75,7 @@ export const usePersonsStore = defineStore('persons', () => {
     isLoading,
     error,
     fetchAll,
+    fetchOne,
     search,
     create,
     update,
