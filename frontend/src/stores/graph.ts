@@ -15,10 +15,20 @@ const MIN_LIMIT = 10
 
 export const TOO_MANY_NODES = 'Too many nodes on screen. Collapse something or start from another node.'
 
-/** Longest path looked for, in edges. The server allows more, but longer chains say little. */
-export const PATH_MAX_DEPTH = 4
+/** Longest paths offered, in edges ("steps"). The server allows 1–6. */
+export const PATH_DEPTHS = [2, 4, 6] as const
+export const DEFAULT_PATH_DEPTH = 4
 
-export const NO_PATH = `No connection within ${PATH_MAX_DEPTH} steps.`
+export interface PathOptions {
+  maxDepth: number
+  /** Do not pass through places or persons who are only officers in their events. */
+  ignorePlacesAndOfficers: boolean
+}
+
+function noPathMessage(options: PathOptions): string {
+  const without = options.ignorePlacesAndOfficers ? ' without places and officers' : ''
+  return `No connection within ${options.maxDepth} steps${without}.`
+}
 
 /** A shortest path shown over the graph: its nodes from start to end, and its edges. */
 export interface GraphPath {
@@ -186,18 +196,22 @@ export const useGraphStore = defineStore('graph', () => {
    * Finds the shortest path from `from` (a node on screen) to `to` (on screen or not)
    * and shows it, adding the nodes of the path that are missing.
    */
-  async function findPath(from: string, to: string): Promise<void> {
+  async function findPath(
+    from: string,
+    to: string,
+    options: PathOptions = { maxDepth: DEFAULT_PATH_DEPTH, ignorePlacesAndOfficers: false },
+  ): Promise<void> {
     const current = generation
     const search = ++pathSearch
     pendingRequests.value++
     actionError.value = null
     path.value = null
     try {
-      const result = await graphApi.path(from, to, PATH_MAX_DEPTH)
+      const result = await graphApi.path(from, to, options.maxDepth, options.ignorePlacesAndOfficers)
       const start = nodes.value.get(from)
       if (current !== generation || search !== pathSearch || !start) return
       if (!result.found) {
-        actionError.value = NO_PATH
+        actionError.value = noPathMessage(options)
         return
       }
       const missing = result.nodes.filter((n) => !nodes.value.has(n.id)).length

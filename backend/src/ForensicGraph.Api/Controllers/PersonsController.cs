@@ -29,10 +29,13 @@ public sealed class PersonsController : ControllerBase
         _associations = associations;
     }
 
-    /// <summary>Returns a paged list of persons, optionally filtered by autocomplete query.</summary>
+    /// <summary>
+    /// Returns a paged list of persons, optionally filtered by autocomplete query,
+    /// each with the number of their events and the most recent one.
+    /// </summary>
     [HttpGet(Name = "ListPersons")]
-    [ProducesResponseType(typeof(PagedResult<PersonDto>), StatusCodes.Status200OK)]
-    public Task<PagedResult<PersonDto>> List(
+    [ProducesResponseType(typeof(PagedResult<PersonListItemDto>), StatusCodes.Status200OK)]
+    public Task<PagedResult<PersonListItemDto>> List(
         [FromQuery] PersonListQuery query,
         CancellationToken cancellationToken)
     {

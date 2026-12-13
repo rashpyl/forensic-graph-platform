@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
+import { labelForAssociationType, labelForConfidence } from '@/composables/useAssociationType'
 import { formatDateTimeEU } from '@/composables/useDateTime'
+import { labelForEventRole } from '@/composables/useEventRole'
 import { labelForEventType } from '@/composables/useEventType'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
-import { nodeColors, nodeTypeLabels } from '@/composables/useGraphStyle'
-import type { GraphNodeDto } from '@/types/api'
+import { edgeColors, edgeTypeLabels, edgeTypes, nodeColors, nodeTypeLabels } from '@/composables/useGraphStyle'
+import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto } from '@/types/api'
 
 /**
  * The panel next to the graph for the selected node: what it is, how many of its
- * neighbours are not on screen, and what can be done with it.
+ * neighbours are not on screen, what can be done with it, and its connections on
+ * screen. A click on a connection only lights it up, so the list stays and can be
+ * walked through; the → (or a double click) opens the neighbour's card.
  */
 
 const props = defineProps<{
@@ -24,6 +28,10 @@ const props = defineProps<{
   isLoading: boolean
   /** A path from this node is waiting for its other end. */
   isPickingPath: boolean
+  /** The lines on screen; the card picks those of this node. */
+  edges: GraphEdgeDto[]
+  nodes: Map<string, GraphNodeDto>
+  highlightedEdgeId: string | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +40,10 @@ const emit = defineEmits<{
   center: []
   findPath: []
   close: []
+  /** Light up a connection without leaving this card. */
+  highlight: [nodeId: string, edgeId: string]
+  /** Open the card of the node at the other end. */
+  open: [nodeId: string, edgeId: string]
 }>()
 
 const typeLabel = computed(() => nodeTypeLabels[props.node.type].replace(/s$/, ''))
@@ -51,6 +63,83 @@ const openTarget = computed<RouteLocationRaw | null>(() => {
       return null
   }
 })
+
+// ── Connections ────────────────────────────────────────────────────────────
+const CONNECTIONS_SHOWN = 10
+
+interface Connection {
+  edgeId: string
+  node: GraphNodeDto
+  detail: string | null
+  note: string | null
+  confidence: number
+}
+
+function groupTitle(type: GraphEdgeType): string {
+  if (type === 'involvedIn' && props.node.type === 'event') return 'People involved'
+  if (type === 'locatedAt' && props.node.type === 'location') return 'Events here'
+  return edgeTypeLabels[type]
+}
+
+function describe(edge: GraphEdgeDto): Pick<Connection, 'detail' | 'note'> {
+  switch (edge.type) {
+    case 'involvedIn':
+      return { detail: edge.roles?.map(labelForEventRole).join(', ') || null, note: null }
+    case 'associatedWith': {
+      const confidence = edge.confidence ?? 1
+      const type = edge.associationType ? labelForAssociationType(edge.associationType) : 'Associated'
+      return {
+        detail: `${type}, confidence ${confidence} (${labelForConfidence(confidence)})`,
+        note: edge.note ?? null,
+      }
+    }
+    case 'linkedTo':
+      return { detail: null, note: edge.note ?? null }
+    default:
+      return { detail: null, note: null }
+  }
+}
+
+/** Strongest associations first, then the newest events, then by name. */
+function compare(a: Connection, b: Connection): number {
+  return (
+    b.confidence - a.confidence ||
+    (b.node.occurredAt ?? '').localeCompare(a.node.occurredAt ?? '') ||
+    a.node.label.localeCompare(b.node.label)
+  )
+}
+
+const groups = computed(() => {
+  const byType = new Map<GraphEdgeType, Connection[]>()
+  for (const edge of props.edges) {
+    const otherId =
+      edge.source === props.node.id ? edge.target : edge.target === props.node.id ? edge.source : null
+    const other = otherId ? props.nodes.get(otherId) : undefined
+    if (!other) continue
+    const list = byType.get(edge.type) ?? []
+    list.push({ edgeId: edge.id, node: other, confidence: edge.confidence ?? 0, ...describe(edge) })
+    byType.set(edge.type, list)
+  }
+  return edgeTypes
+    .filter((type) => byType.has(type))
+    .map((type) => ({ type, title: groupTitle(type), items: byType.get(type)!.sort(compare) }))
+})
+
+const expanded = ref(new Set<GraphEdgeType>())
+watch(
+  () => props.node.id,
+  () => (expanded.value = new Set()),
+)
+
+function shown(type: GraphEdgeType, items: Connection[]): Connection[] {
+  return expanded.value.has(type) ? items : items.slice(0, CONNECTIONS_SHOWN)
+}
+
+function toggle(type: GraphEdgeType): void {
+  const next = new Set(expanded.value)
+  if (!next.delete(type)) next.add(type)
+  expanded.value = next
+}
 
 const expandTitle = computed(() => {
   if (props.hidden === 0) return 'All neighbours are already on screen'
@@ -140,6 +229,46 @@ const expandTitle = computed(() => {
         Find path to…
       </button>
       <RouterLink v-if="openTarget" :to="openTarget" class="btn ghost small">Open</RouterLink>
+    </section>
+
+    <section v-if="groups.length" class="panel-section">
+      <h3 class="section-title">Connections</h3>
+      <div v-for="group in groups" :key="group.type" class="conn-group">
+        <div class="conn-group-title">
+          <span class="conn-swatch" :style="{ background: edgeColors[group.type] }" />
+          {{ group.title }} <span class="muted">· {{ group.items.length }}</span>
+        </div>
+        <ul class="conn-list">
+          <li
+            v-for="item in shown(group.type, group.items)"
+            :key="item.edgeId"
+            class="conn-item"
+            :class="{ active: item.edgeId === highlightedEdgeId }"
+          >
+            <button
+              class="conn-row"
+              title="Highlight in the graph; double-click to open"
+              @click="emit('highlight', item.node.id, item.edgeId)"
+              @dblclick="emit('open', item.node.id, item.edgeId)"
+            >
+              <span class="conn-name">{{ item.node.label }}</span>
+              <span v-if="item.detail" class="conn-detail"> — {{ item.detail }}</span>
+              <span v-if="item.note" class="conn-note">{{ item.note }}</span>
+            </button>
+            <button
+              class="conn-open"
+              :aria-label="`Open ${item.node.label}`"
+              title="Open its card"
+              @click="emit('open', item.node.id, item.edgeId)"
+            >
+              →
+            </button>
+          </li>
+        </ul>
+        <button v-if="group.items.length > CONNECTIONS_SHOWN" class="link-btn" @click="toggle(group.type)">
+          {{ expanded.has(group.type) ? 'Show fewer' : `Show all (${group.items.length})` }}
+        </button>
+      </div>
     </section>
   </aside>
 </template>
@@ -240,4 +369,78 @@ const expandTitle = computed(() => {
 .btn.primary { background: #6366f1; color: white; }
 .btn.primary:hover:not(:disabled) { background: #4f46e5; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.section-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.conn-group { display: flex; flex-direction: column; gap: 4px; }
+.conn-group + .conn-group { margin-top: 6px; }
+
+.conn-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.conn-swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+.conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.conn-item {
+  display: flex;
+  align-items: stretch;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+}
+
+.conn-item:hover { background: #232735; }
+.conn-item.active { border-left-color: #fbbf24; background: #232735; }
+
+.conn-row {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  text-align: left;
+  font-size: 0.82rem;
+  padding: 4px 6px;
+  cursor: pointer;
+  word-break: break-word;
+  user-select: none;
+}
+
+.conn-detail { color: #94a3b8; }
+.conn-note { display: block; color: #94a3b8; font-style: italic; font-size: 0.78rem; }
+
+.conn-open {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+
+.conn-open:hover { color: #e2e8f0; background: #2d3148; }
+
+.link-btn {
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  color: #a5b4fc;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.link-btn:hover { text-decoration: underline; }
 </style>

@@ -61,6 +61,32 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
     }
 
     [SkippableFact]
+    public async Task Path_can_skip_places_and_officers()
+    {
+        Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
+        var (latitude, longitude) = (-55 + Random.Shared.NextDouble(), 150 + Random.Shared.NextDouble());
+        var (x, place) = await CreateEventAsync("X", latitude, longitude);
+        var (y, _) = await CreateEventAsync("Y", latitude, longitude);
+        var (z, _) = await CreateEventAsync("Z", null, null);
+        var olga = await CreatePersonAsync("Olga");
+        var pavel = await CreatePersonAsync("Pavel");
+        await PostOkAsync($"/api/events/{x}/persons", new { personId = olga, role = "officer" });
+        await PostOkAsync($"/api/events/{z}/persons", new { personId = olga, role = "officer" });
+        await PostOkAsync($"/api/events/{x}/persons", new { personId = pavel, role = "officer" });
+        await PostOkAsync($"/api/events/{z}/persons", new { personId = pavel, role = "suspect" });
+
+        var viaPlace = await PathAsync($"event:{x}", $"event:{y}", ignore: false);
+        var withoutPlace = await PathAsync($"event:{x}", $"event:{y}", ignore: true);
+        var withoutOfficer = await PathAsync($"event:{x}", $"event:{z}", ignore: true);
+        var fromOfficer = await PathAsync($"person:{olga}", $"event:{x}", ignore: true);
+
+        Assert.Equal([$"event:{x}", $"location:{place}", $"event:{y}"], PathIds(viaPlace));
+        Assert.False(withoutPlace.GetProperty("found").GetBoolean());
+        Assert.Equal([$"event:{x}", $"person:{pavel}", $"event:{z}"], PathIds(withoutOfficer));
+        Assert.Equal([$"person:{olga}", $"event:{x}"], PathIds(fromOfficer));
+    }
+
+    [SkippableFact]
     public async Task Bad_input_unknown_node_and_access()
     {
         Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
@@ -135,6 +161,13 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
 
     private Task<JsonElement> NeighborhoodAsync(string node, int depth) =>
         _s.Viewer.Http.GetFromJsonAsync<JsonElement>($"/api/graph/neighborhood?node={node}&depth={depth}");
+
+    private Task<JsonElement> PathAsync(string from, string to, bool ignore) =>
+        _s.Viewer.Http.GetFromJsonAsync<JsonElement>(
+            $"/api/graph/path?from={from}&to={to}&maxDepth=6&ignorePlacesAndOfficers={(ignore ? "true" : "false")}");
+
+    private static string[] PathIds(JsonElement path) =>
+        path.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()!).ToArray();
 
     private static string[] NodeIds(JsonElement graph) =>
         graph.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()!).Order().ToArray();

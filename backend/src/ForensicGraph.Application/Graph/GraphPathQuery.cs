@@ -14,4 +14,10 @@ public sealed record GraphPathQuery
 
     /// <summary>Longest path to look for, in edges.</summary>
     public int MaxDepth { get; init; } = 4;
+
+    /// <summary>
+    /// The path must not pass through places or through persons who appear in events only
+    /// as officers: both link many unrelated cases. The two ends are allowed anyway.
+    /// </summary>
+    public bool IgnorePlacesAndOfficers { get; init; }
 }

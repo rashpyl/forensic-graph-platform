@@ -40,7 +40,7 @@ public sealed class PersonRepository : IPersonRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<(IReadOnlyList<Person> Items, int TotalCount)> ListAsync(
+    public async Task<(IReadOnlyList<PersonListRow> Items, int TotalCount)> ListAsync(
         PersonListQuery query,
         CancellationToken cancellationToken)
     {
@@ -55,15 +55,31 @@ public sealed class PersonRepository : IPersonRepository
 
         var total = await q.CountAsync(cancellationToken);
 
-        var items = await q
+        // Correlated subqueries: the count and the last event come with the page, not one query per person.
+        var rows = await q
             .OrderBy(p => p.LastName)
             .ThenBy(p => p.FirstName)
             .ThenBy(p => p.Id)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
+            .Select(p => new
+            {
+                Person = p,
+                EventCount = _db.EventPersons
+                    .Where(ep => ep.PersonId == p.Id)
+                    .Select(ep => ep.CrimeEventId)
+                    .Distinct()
+                    .Count(),
+                LastEvent = _db.CrimeEvents
+                    .Where(e => _db.EventPersons.Any(ep => ep.PersonId == p.Id && ep.CrimeEventId == e.Id))
+                    .OrderByDescending(e => e.OccurredAt)
+                    .ThenByDescending(e => e.Id)
+                    .Select(e => new PersonLastEventDto(e.Id, e.Title, e.Address, e.OccurredAt))
+                    .FirstOrDefault(),
+            })
             .ToListAsync(cancellationToken);
 
-        return (items, total);
+        return (rows.Select(r => new PersonListRow(r.Person, r.EventCount, r.LastEvent)).ToList(), total);
     }
 
     public async Task AddAsync(Person entity, CancellationToken cancellationToken)

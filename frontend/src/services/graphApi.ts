@@ -15,10 +15,13 @@ export const graphApi = {
     return data
   },
 
-  /** The shortest path of at most `maxDepth` (1–6) edges; `found: false` when there is none. */
-  async path(from: string, to: string, maxDepth = 4): Promise<GraphPathDto> {
+  /**
+   * The shortest path of at most `maxDepth` (1–6) edges; `found: false` when there is none.
+   * `ignorePlacesAndOfficers` keeps it off places and officer-only persons.
+   */
+  async path(from: string, to: string, maxDepth = 4, ignorePlacesAndOfficers = false): Promise<GraphPathDto> {
     const { data } = await apiClient.get<GraphPathDto>('/api/graph/path', {
-      params: { from, to, maxDepth },
+      params: { from, to, maxDepth, ...(ignorePlacesAndOfficers ? { ignorePlacesAndOfficers } : {}) },
     })
     return data
   },

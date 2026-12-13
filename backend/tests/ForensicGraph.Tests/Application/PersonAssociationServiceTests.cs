@@ -226,7 +226,7 @@ public class PersonAssociationServiceTests
             return Task.FromResult(result);
         }
 
-        public Task<(IReadOnlyList<Person> Items, int TotalCount)> ListAsync(
+        public Task<(IReadOnlyList<PersonListRow> Items, int TotalCount)> ListAsync(
             PersonListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task AddAsync(Person entity, CancellationToken cancellationToken) => throw new NotSupportedException();

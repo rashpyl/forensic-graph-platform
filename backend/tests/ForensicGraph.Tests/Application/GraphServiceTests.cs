@@ -269,7 +269,7 @@ public class GraphServiceTests
                 : Task.FromResult<IReadOnlyList<GraphWalkRow>>(_walk.OrderBy(w => w.Depth).Take(take).ToList());
 
         public Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
-            IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken) =>
+            IReadOnlyCollection<GraphNodeRef> frontier, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken) =>
             TimesOut
                 ? throw new QueryTimeoutException("Timed out.")
                 : Task.FromResult<IReadOnlyList<GraphStepRow>>(_steps.Where(s => frontier.Contains(s.From)).ToList());

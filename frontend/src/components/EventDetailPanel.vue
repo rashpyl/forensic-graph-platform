@@ -12,7 +12,8 @@ import { formatDateEU, formatDateTimeEU } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { labelForEventType } from '@/composables/useEventType'
 import { eventRoles, labelForEventRole } from '@/composables/useEventRole'
-import type { EventRole, LocationDto, PersonDto } from '@/types/api'
+import type { EventRole, LocationDto, PersonDto, PersonListItemDto } from '@/types/api'
+import PersonSuggestion from './PersonSuggestion.vue'
 
 /**
  * Right-side detail panel. Slides in whenever
@@ -86,7 +87,7 @@ async function openPlaceEvent(id: string) {
 // ── Add person ──────────────────────────────────────────────────
 const personQuery = ref('')
 const personRole = ref<EventRole>('victim')
-const personSuggestions = ref<PersonDto[]>([])
+const personSuggestions = ref<PersonListItemDto[]>([])
 const selectedPerson = ref<PersonDto | null>(null)
 const personSearchDebounce = ref<ReturnType<typeof setTimeout> | null>(null)
 const isAddingPerson = ref(false)
@@ -354,10 +355,7 @@ function close() {
                 class="autocomplete-item"
                 @click="pickPerson(s)"
               >
-                {{ s.firstName }} {{ s.lastName }}
-                <span v-if="s.citizenships.length" class="autocomplete-hint">
-                  ({{ s.citizenships.join(', ') }})
-                </span>
+                <PersonSuggestion :person="s" />
               </li>
             </ul>
           </div>
@@ -748,8 +746,6 @@ function close() {
 }
 
 .autocomplete-item:hover { background: #2d3148; }
-
-.autocomplete-hint { color: #94a3b8; font-size: 0.75rem; margin-left: 4px; }
 
 .role-select { min-width: 100px; }
 .full-width { width: 100%; }

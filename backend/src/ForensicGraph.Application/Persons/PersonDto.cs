@@ -3,7 +3,7 @@ namespace ForensicGraph.Application.Persons;
 /// <summary>
 /// Full response payload for a single person.
 /// </summary>
-public sealed record PersonDto
+public record PersonDto
 {
     public Guid Id { get; init; }
     public string FirstName { get; init; } = string.Empty;

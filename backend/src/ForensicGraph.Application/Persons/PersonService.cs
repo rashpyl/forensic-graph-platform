@@ -24,14 +24,20 @@ public sealed class PersonService
         _currentUser = currentUser;
     }
 
-    public async Task<PagedResult<PersonDto>> ListAsync(
+    public async Task<PagedResult<PersonListItemDto>> ListAsync(
         PersonListQuery query,
         CancellationToken cancellationToken)
     {
         var normalized = query.Normalize();
-        var (items, total) = await _repository.ListAsync(normalized, cancellationToken);
-        var dtos = items.Select(ToResponse).ToList();
-        return new PagedResult<PersonDto>(dtos, total, normalized.Page, normalized.PageSize);
+        var (rows, total) = await _repository.ListAsync(normalized, cancellationToken);
+        var dtos = rows
+            .Select(row => new PersonListItemDto(ToResponse(row.Person))
+            {
+                EventCount = row.EventCount,
+                LastEvent = row.LastEvent,
+            })
+            .ToList();
+        return new PagedResult<PersonListItemDto>(dtos, total, normalized.Page, normalized.PageSize);
     }
 
     public async Task<PersonDto> GetAsync(Guid id, CancellationToken cancellationToken)

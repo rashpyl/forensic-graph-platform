@@ -5,7 +5,8 @@ import { storeToRefs } from 'pinia'
 
 import GraphCanvas from '@/components/GraphCanvas.vue'
 import GraphNodeCard from '@/components/GraphNodeCard.vue'
-import { MAX_NODES, NEIGHBORHOOD_LIMIT, useGraphStore } from '@/stores/graph'
+import PersonSuggestion from '@/components/PersonSuggestion.vue'
+import { DEFAULT_PATH_DEPTH, MAX_NODES, NEIGHBORHOOD_LIMIT, PATH_DEPTHS, useGraphStore } from '@/stores/graph'
 import { usePersonsStore } from '@/stores/persons'
 import {
   edgeColors,
@@ -16,7 +17,7 @@ import {
   nodeTypes,
 } from '@/composables/useGraphStyle'
 import { severityColors, severityLabels } from '@/composables/useSeverity'
-import type { GraphEdgeType, GraphNodeType, PersonDto } from '@/types/api'
+import type { GraphEdgeType, GraphNodeType, PersonDto, PersonListItemDto } from '@/types/api'
 
 /**
  * The Graph page. The URL says which node the graph is opened from and how deep
@@ -36,11 +37,17 @@ const { nodeList, edgeList, hiddenNeighbours, centerId, truncated, loadError, ac
 
 const canvas = ref<InstanceType<typeof GraphCanvas> | null>(null)
 const selectedId = ref<string | null>(null)
+/** A connection picked in the card: its line and the neighbour at its other end. */
+const highlightedEdgeId = ref<string | null>(null)
+const highlightedNodeId = ref<string | null>(null)
 const selectedNode = computed(() => (selectedId.value ? graph.nodes.get(selectedId.value) ?? null : null))
 /** The node a path is being looked for from, while its other end is picked. */
 const pathSource = ref<string | null>(null)
 const pathSourceNode = computed(() => (pathSource.value ? graph.nodes.get(pathSource.value) ?? null : null))
 const pathInput = ref<HTMLInputElement | null>(null)
+/** Path options; kept while the page is open. */
+const pathDepth = ref<number>(DEFAULT_PATH_DEPTH)
+const pathIgnore = ref(false)
 
 // ── The URL ────────────────────────────────────────────────────────────────
 const nodeParam = computed(() => (typeof route.query.node === 'string' ? route.query.node : null))
@@ -57,7 +64,7 @@ watch(
     // Coming back to the page: the store already shows this graph.
     const shown = graph.centerId === node && graph.depth === depth && graph.nodes.size > 0
     if (shown && !graph.loadError) return
-    selectedId.value = null
+    select(null)
     pathSource.value = null
     void graph.load(node, depth)
   },
@@ -72,9 +79,32 @@ function changeDepth(event: Event): void {
 // ── Selection ──────────────────────────────────────────────────────────────
 // A collapse or a new graph may remove the selected node.
 watch(nodeList, () => {
-  if (selectedId.value && !graph.nodes.has(selectedId.value)) selectedId.value = null
+  if (selectedId.value && !graph.nodes.has(selectedId.value)) select(null)
+  if (highlightedEdgeId.value && !graph.edges.has(highlightedEdgeId.value)) {
+    highlightedEdgeId.value = null
+    highlightedNodeId.value = null
+  }
   if (pathSource.value && !graph.nodes.has(pathSource.value)) cancelPath()
 })
+
+function select(id: string | null): void {
+  selectedId.value = id
+  highlightedEdgeId.value = null
+  highlightedNodeId.value = null
+}
+
+/** A row of the card's connections: the card stays, the line and the neighbour light up. */
+function highlightConnection(nodeId: string, edgeId: string): void {
+  highlightedEdgeId.value = edgeId
+  highlightedNodeId.value = nodeId
+}
+
+/** The → of a row, or a double click on it: the neighbour's card opens; the line stays lit. */
+function openConnection(nodeId: string, edgeId: string): void {
+  selectedId.value = nodeId
+  highlightedEdgeId.value = edgeId
+  highlightedNodeId.value = null
+}
 
 function onSelect(id: string | null): void {
   // While picking the end of a path, a click on a node ends it; the background does nothing.
@@ -82,7 +112,7 @@ function onSelect(id: string | null): void {
     if (id && id !== pathSource.value) finishPath(id)
     return
   }
-  selectedId.value = id
+  select(id)
 }
 
 function expand(id: string): void {
@@ -96,7 +126,7 @@ function centerOn(id: string): void {
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
   if (pathSource.value) cancelPath()
-  else selectedId.value = null
+  else select(null)
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -105,6 +135,14 @@ onMounted(() => window.addEventListener('keydown', onKeydown))
 const visibleNodeTypes = ref<GraphNodeType[]>([...nodeTypes])
 const visibleEdgeTypes = ref<GraphEdgeType[]>([...edgeTypes])
 const legendOpen = ref(true)
+
+/** The lines the card lists: those on screen, after the filters. */
+const cardEdges = computed(() =>
+  edgeList.value.filter((e) => {
+    const ends = [graph.nodes.get(e.source), graph.nodes.get(e.target)]
+    return visibleEdgeTypes.value.includes(e.type) && ends.every((n) => n && visibleNodeTypes.value.includes(n.type))
+  }),
+)
 
 // ── Export ─────────────────────────────────────────────────────────────────
 const exportError = ref<string | null>(null)
@@ -148,7 +186,7 @@ function finishPath(to: string): void {
   const from = pathSource.value
   if (!from || to === from) return
   cancelPath()
-  void graph.findPath(from, to)
+  void graph.findPath(from, to, { maxDepth: pathDepth.value, ignorePlacesAndOfficers: pathIgnore.value })
 }
 
 function cancelPath(): void {
@@ -158,7 +196,7 @@ function cancelPath(): void {
 
 // ── Person search: the start of a graph (empty state) or the end of a path ─
 const query = ref('')
-const suggestions = ref<PersonDto[]>([])
+const suggestions = ref<PersonListItemDto[]>([])
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(query, (q) => {
@@ -208,8 +246,7 @@ onBeforeUnmount(() => {
       <ul v-if="suggestions.length" class="suggestions">
         <li v-for="s in suggestions" :key="s.id">
           <button type="button" class="suggestion" @click="pickPerson(s)">
-            {{ s.firstName }} {{ s.lastName }}
-            <span v-if="s.citizenships.length" class="hint">{{ s.citizenships.join(', ') }}</span>
+            <PersonSuggestion :person="s" />
           </button>
         </li>
       </ul>
@@ -264,6 +301,8 @@ onBeforeUnmount(() => {
             :visible-node-types="visibleNodeTypes"
             :visible-edge-types="visibleEdgeTypes"
             :path="path"
+            :highlighted-edge-id="highlightedEdgeId"
+            :highlighted-node-id="highlightedNodeId"
             :picking="pathSource !== null"
             @select="onSelect"
             @expand="expand"
@@ -286,13 +325,25 @@ onBeforeUnmount(() => {
                 <ul v-if="suggestions.length" class="suggestions">
                   <li v-for="s in suggestions" :key="s.id">
                     <button type="button" class="suggestion" @click="pickPerson(s)">
-                      {{ s.firstName }} {{ s.lastName }}
-                      <span v-if="s.citizenships.length" class="hint">{{ s.citizenships.join(', ') }}</span>
+                      <PersonSuggestion :person="s" />
                     </button>
                   </li>
                 </ul>
               </div>
               <button class="btn ghost small" title="Esc" @click="cancelPath">Cancel</button>
+              <div class="path-options">
+                <label class="field">
+                  Max length
+                  <select v-model.number="pathDepth" aria-label="Maximum path length">
+                    <option v-for="d in PATH_DEPTHS" :key="d" :value="d">{{ d }} steps</option>
+                  </select>
+                </label>
+                <label class="check">
+                  <input v-model="pathIgnore" type="checkbox" />
+                  Ignore places and officers
+                </label>
+                <span class="path-hint">1 step = one line in the graph, e.g. person – event – person = 2 steps</span>
+              </div>
             </div>
             <div v-else-if="pathSummary" class="banner path-bar">
               <span>
@@ -360,11 +411,16 @@ onBeforeUnmount(() => {
         :can-collapse="graph.leavesOf(selectedNode.id).length > 0"
         :is-loading="isLoading"
         :is-picking-path="pathSource === selectedNode.id"
+        :edges="cardEdges"
+        :nodes="graph.nodes"
+        :highlighted-edge-id="highlightedEdgeId"
         @expand="expand(selectedNode.id)"
         @collapse="graph.collapse(selectedNode.id)"
         @center="centerOn(selectedNode.id)"
         @find-path="startPath"
-        @close="selectedId = null"
+        @highlight="highlightConnection"
+        @open="openConnection"
+        @close="select(null)"
       />
     </template>
   </div>
@@ -432,7 +488,6 @@ select:focus {
 }
 
 .suggestion:hover { background: #2d3148; }
-.hint { color: #94a3b8; font-size: 0.75rem; margin-left: 4px; }
 .muted { color: #94a3b8; }
 
 /* ── Toolbar ── */
@@ -499,7 +554,7 @@ select:focus {
   font-size: 0.8rem;
 }
 
-.path-bar { border-color: #6366f1; }
+.path-bar { border-color: #6366f1; flex-wrap: wrap; }
 .path-bar strong { color: #c7d2fe; font-weight: 600; }
 
 .path-search {
@@ -508,6 +563,16 @@ select:focus {
 }
 
 .path-search input { width: 100%; }
+
+.path-options {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.path-hint { color: #94a3b8; font-size: 0.75rem; }
 
 .path-search .suggestions {
   position: absolute;

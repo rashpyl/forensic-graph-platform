@@ -37,6 +37,7 @@ public sealed class GraphController : ControllerBase
     /// <summary>
     /// Returns the shortest path between <c>from</c> and <c>to</c> of at most <c>maxDepth</c>
     /// edges (1–6). No such path is not an error: the response has <c>found: false</c>.
+    /// <c>ignorePlacesAndOfficers=true</c> keeps the path off places and officer-only persons.
     /// </summary>
     [HttpGet("path", Name = "GetGraphPath")]
     [ProducesResponseType(typeof(GraphPathDto), StatusCodes.Status200OK)]

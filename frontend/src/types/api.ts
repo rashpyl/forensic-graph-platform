@@ -86,6 +86,21 @@ export interface PersonDto {
   version: number
 }
 
+/** A person in the list and in autocomplete, with a short event history. */
+export interface PersonListItemDto extends PersonDto {
+  /** Distinct events the person takes part in, in any role. */
+  eventCount: number
+  /** The most recent event by date; absent when the person has none. */
+  lastEvent?: PersonLastEventDto | null
+}
+
+export interface PersonLastEventDto {
+  id: string
+  title: string
+  address?: string | null
+  occurredAt: string
+}
+
 export interface PersonWriteDto {
   firstName: string
   lastName: string

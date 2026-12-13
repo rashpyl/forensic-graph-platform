@@ -20,10 +20,11 @@ public interface IGraphRepository
 
     /// <summary>
     /// Every neighbour of every node in <paramref name="frontier"/>: one row per distinct
-    /// (node, neighbour) pair, in a fixed order so the search result is repeatable.
+    /// (node, neighbour) pair, in a fixed order so the search result is repeatable. With
+    /// <paramref name="skip"/>, places and officer-only persons are left out as neighbours.
     /// </summary>
     Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
-        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken);
+        IReadOnlyCollection<GraphNodeRef> frontier, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken);
 
     Task<GraphNodeData> GetNodesAsync(IReadOnlyCollection<GraphNodeRef> nodes, CancellationToken cancellationToken);
 
@@ -42,6 +43,12 @@ public interface IGraphRepository
 public sealed record GraphWalkRow(GraphNodeRef Node, int Depth);
 
 public sealed record GraphStepRow(GraphNodeRef From, GraphNodeRef To);
+
+/// <summary>
+/// Leave out locations and persons whose every event role is Officer, except the nodes in
+/// <paramref name="Except"/> (the ends of the path).
+/// </summary>
+public sealed record SkipPlacesAndOfficers(IReadOnlyCollection<GraphNodeRef> Except);
 
 public sealed record GraphEventRow(
     Guid Id, string Title, EventType EventType, int Severity, DateTime OccurredAt, Guid? LocationId);

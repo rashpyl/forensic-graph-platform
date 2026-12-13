@@ -108,12 +108,13 @@ example two analysts associating the same pair of persons simultaneously.
 | GET    | `/api/events?types=theft&types=fraud` | signed in | events of any of the given types; no `types` = all |
 | GET    | `/api/events/map-points?from=&to=&types=` | signed in | `{ items, truncated }`: every event with coordinates as a light marker, newest first, no paging; at most 50 000 (`truncated` = more matched) |
 | GET    | `/api/locations/{id}` | signed in | `LocationDto` with its events, newest first; 404 if missing |
+| GET    | `/api/persons?q=&page=&pageSize=` | signed in | `PagedResult<PersonListItemDto>`: `PersonDto` plus `eventCount` (distinct events) and `lastEvent` (`id`, `title`, `address`, `occurredAt`; omitted without events), read in one query with the page |
 | GET    | `/api/persons/{id}/associations` | signed in | `PersonAssociationDto[]`, strongest confidence first |
 | POST   | `/api/persons/{id}/associations` | `CanEdit` | 201 + DTO; 404 unknown person, 409 self or existing pair |
 | PUT    | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 200 + DTO; 409 on a stale `version` |
 | DELETE | `/api/persons/{id}/associations/{otherId}` | `CanEdit` | 204; 404 if the pair is not associated |
 | GET    | `/api/graph/neighborhood?node=event:{id}&depth=1&limit=150` | signed in | `GraphDto`: nodes within `depth` (1–3) edges, at most `limit` (10–300), nearest first; 400 bad input, 404 unknown node, 503 after 5 s |
-| GET    | `/api/graph/path?from=person:{id}&to=event:{id}&maxDepth=4` | signed in | `GraphPathDto`: shortest path of at most `maxDepth` (1–6) edges, bidirectional BFS; `found: false` if none; 400 bad input, 404 unknown node, 503 after 5 s |
+| GET    | `/api/graph/path?from=person:{id}&to=event:{id}&maxDepth=4&ignorePlacesAndOfficers=false` | signed in | `GraphPathDto`: shortest path of at most `maxDepth` (1–6) edges, bidirectional BFS; `ignorePlacesAndOfficers=true` avoids locations and officer-only persons (not the ends); `found: false` if none; 400 bad input, 404 unknown node, 503 after 5 s |
 
 `types` is a repeated query key (`types=a&types=b`), not `types[]=`.
 The map loads its markers from `map-points` (the paged list stops at 200
@@ -330,7 +331,11 @@ one `src_id = ANY(@frontier)` query (`ExpandAsync`) and skips nodes already
 visited. A recursive CTE cannot share the visited set between branches:
 the CTE variants took seconds on hubs, the BFS milliseconds (see
 `docs/benchmarks/README.md`). No path within `maxDepth` is a normal result
-with `found: false`, not a 404.
+with `found: false`, not a 404. With `ignorePlacesAndOfficers` the expand
+query drops `location` neighbours and persons whose roles are all Officer
+(`bool_and(role = 6)` over `event_persons`; a person without events is
+kept), except the two ends: places and officers join unrelated cases and
+make short but meaningless paths.
 
 **Why not a graph database.** The graph is the relational data itself,
 written through the same transactions, audit log and row versions as the

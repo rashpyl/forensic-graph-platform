@@ -221,12 +221,12 @@ public class PersonServiceTests
             return Task.FromResult(result);
         }
 
-        public Task<(IReadOnlyList<Person> Items, int TotalCount)> ListAsync(
+        public Task<(IReadOnlyList<PersonListRow> Items, int TotalCount)> ListAsync(
             PersonListQuery query,
             CancellationToken cancellationToken)
         {
-            var list = Store.Values.ToList();
-            return Task.FromResult<(IReadOnlyList<Person>, int)>((list, list.Count));
+            var list = Store.Values.Select(p => new PersonListRow(p, 0, null)).ToList();
+            return Task.FromResult<(IReadOnlyList<PersonListRow>, int)>((list, list.Count));
         }
 
         public Task AddAsync(Person entity, CancellationToken cancellationToken)

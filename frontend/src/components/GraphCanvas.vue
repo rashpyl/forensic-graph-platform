@@ -35,6 +35,9 @@ const props = defineProps<{
   visibleEdgeTypes: GraphEdgeType[]
   /** Highlighted, with everything else dimmed. */
   path: GraphPath | null
+  /** The line and the neighbour picked in the node card's connections. */
+  highlightedEdgeId: string | null
+  highlightedNodeId: string | null
   /** Picking the end of a path: the cursor becomes a crosshair. */
   picking: boolean
 }>()
@@ -186,6 +189,14 @@ const style: StylesheetJson = [
     style: { 'underlay-color': '#a5b4fc', 'underlay-opacity': 0.35, 'underlay-padding': 6, 'z-index': 10 },
   },
   { selector: 'edge.on-path', style: { width: 4 } },
+  // A connection picked in the card: amber, so it does not look like the selection.
+  { selector: 'node.highlighted', style: { 'border-width': 3, 'border-color': '#fbbf24' } },
+  {
+    selector: 'edge.highlighted',
+    style: { 'underlay-color': '#fbbf24', 'underlay-opacity': 0.45, 'underlay-padding': 4, 'z-index': 20 },
+  },
+  // Cytoscape's grey box while an element is pressed; the selection has its own border.
+  { selector: 'node:active, edge:active', style: { 'overlay-opacity': 0 } },
   // No dashed lines: they are kept for links predicted by the ML module.
   { selector: '.faded, .off-path', style: { opacity: 0.15 } },
   { selector: '.filtered', style: { display: 'none' } },
@@ -257,12 +268,14 @@ function applyClasses(): void {
     cy!.nodes().forEach((n) => {
       n.toggleClass('center', n.id() === props.centerId)
       n.toggleClass('chosen', n.id() === props.selectedId)
+      n.toggleClass('highlighted', n.id() === props.highlightedNodeId)
       n.toggleClass('filtered', !props.visibleNodeTypes.includes(n.data('kind')))
       n.toggleClass('on-path', pathNodes.has(n.id()))
       n.toggleClass('off-path', props.path !== null && !pathNodes.has(n.id()))
     })
     cy!.edges().forEach((e) => {
       e.toggleClass('filtered', !props.visibleEdgeTypes.includes(e.data('kind')))
+      e.toggleClass('highlighted', e.id() === props.highlightedEdgeId)
       e.toggleClass('on-path', pathEdges.has(e.id()))
       e.toggleClass('off-path', props.path !== null && !pathEdges.has(e.id()))
     })
@@ -290,10 +303,33 @@ function runLayout(randomize: boolean): void {
 
 watch(() => [props.nodes, props.edges, props.hiddenNeighbours], sync)
 watch(
-  () => [props.centerId, props.selectedId, props.visibleNodeTypes, props.visibleEdgeTypes, props.path],
+  () => [
+    props.centerId,
+    props.selectedId,
+    props.visibleNodeTypes,
+    props.visibleEdgeTypes,
+    props.path,
+    props.highlightedEdgeId,
+    props.highlightedNodeId,
+  ],
   applyClasses,
   { deep: true },
 )
+
+/** Pans to a node picked outside the canvas (in the card) when it is off screen. */
+function reveal(id: string | null): void {
+  const node = id && cy ? cy.getElementById(id) : null
+  if (!cy || !node || node.empty()) return
+  const { x, y } = node.position()
+  const view = cy.extent()
+  const margin = 30 / cy.zoom()
+  const inside =
+    x > view.x1 + margin && x < view.x2 - margin && y > view.y1 + margin && y < view.y2 - margin
+  if (!inside) cy.animate({ center: { eles: node } }, { duration: 300 })
+}
+
+watch(() => props.highlightedNodeId, reveal)
+watch(() => props.selectedId, reveal)
 
 // ── Edge tooltip ───────────────────────────────────────────────────────────
 const tooltip = ref<{ edgeId: string; x: number; y: number } | null>(null)

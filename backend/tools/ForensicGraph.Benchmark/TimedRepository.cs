@@ -36,8 +36,8 @@ public sealed class TimedRepository : IGraphRepository
         _inner.ExistsAsync(node, cancellationToken);
 
     public Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
-        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken) =>
-        _inner.ExpandAsync(frontier, cancellationToken);
+        IReadOnlyCollection<GraphNodeRef> frontier, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken) =>
+        _inner.ExpandAsync(frontier, skip, cancellationToken);
 
     public Task<GraphNodeData> GetNodesAsync(
         IReadOnlyCollection<GraphNodeRef> nodes, CancellationToken cancellationToken) =>

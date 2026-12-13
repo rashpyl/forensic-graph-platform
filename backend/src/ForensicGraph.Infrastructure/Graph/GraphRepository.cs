@@ -1,5 +1,6 @@
 using ForensicGraph.Application.Common;
 using ForensicGraph.Application.Graph;
+using ForensicGraph.Domain.CrimeEvents;
 using ForensicGraph.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -56,22 +57,41 @@ public sealed class GraphRepository : IGraphRepository
         });
 
     public Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
-        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken) =>
+        IReadOnlyCollection<GraphNodeRef> frontier, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken) =>
         WithTimeoutAsync<IReadOnlyList<GraphStepRow>>(async () =>
         {
             var ids = frontier.Select(n => n.EntityId).Distinct().ToArray();
-            var rows = await _db.Database.SqlQuery<StepRow>($"""
-                SELECT DISTINCT src_type AS "FromType", src_id AS "FromId", dst_type AS "ToType", dst_id AS "ToId"
-                FROM graph_edges
-                WHERE src_id = ANY({ids}) AND dst_id IS NOT NULL
-                ORDER BY 1, 2, 3, 4
-                """).ToListAsync(cancellationToken);
+            var rows = skip is null
+                ? await _db.Database.SqlQuery<StepRow>($"""
+                    SELECT DISTINCT src_type AS "FromType", src_id AS "FromId", dst_type AS "ToType", dst_id AS "ToId"
+                    FROM graph_edges
+                    WHERE src_id = ANY({ids}) AND dst_id IS NOT NULL
+                    ORDER BY 1, 2, 3, 4
+                    """).ToListAsync(cancellationToken)
+                : await ExpandSkippingAsync(ids, skip.Except.Select(n => n.EntityId).ToArray(), cancellationToken);
             var wanted = frontier.ToHashSet();
             return rows
                 .Select(r => new GraphStepRow(new GraphNodeRef(r.FromType, r.FromId), new GraphNodeRef(r.ToType, r.ToId)))
                 .Where(r => wanted.Contains(r.From))
                 .ToList();
         });
+
+    /// <summary>
+    /// <see cref="ExpandAsync"/> without places and without persons whose every role is
+    /// Officer (bool_and is NULL for a person with no events, who is kept).
+    /// </summary>
+    private Task<List<StepRow>> ExpandSkippingAsync(Guid[] ids, Guid[] except, CancellationToken cancellationToken) =>
+        _db.Database.SqlQuery<StepRow>($"""
+            SELECT DISTINCT g.src_type AS "FromType", g.src_id AS "FromId", g.dst_type AS "ToType", g.dst_id AS "ToId"
+            FROM graph_edges g
+            WHERE g.src_id = ANY({ids}) AND g.dst_id IS NOT NULL
+              AND (g.dst_id = ANY({except})
+                   OR (g.dst_type <> 'location'
+                       AND NOT (g.dst_type = 'person'
+                                AND (SELECT bool_and(ep.role = {(int)EventRole.Officer})
+                                     FROM event_persons ep WHERE ep.person_id = g.dst_id) IS TRUE)))
+            ORDER BY 1, 2, 3, 4
+            """).ToListAsync(cancellationToken);
 
     public Task<GraphNodeData> GetNodesAsync(
         IReadOnlyCollection<GraphNodeRef> nodes, CancellationToken cancellationToken) =>

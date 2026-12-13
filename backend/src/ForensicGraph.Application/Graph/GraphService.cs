@@ -86,7 +86,8 @@ public sealed class GraphService
 
         try
         {
-            var path = await FindPathAsync(from, to, query.MaxDepth, cancellationToken);
+            var skip = query.IgnorePlacesAndOfficers ? new SkipPlacesAndOfficers([from, to]) : null;
+            var path = await FindPathAsync(from, to, query.MaxDepth, skip, cancellationToken);
             if (path is null)
             {
                 return new GraphPathDto();
@@ -110,7 +111,7 @@ public sealed class GraphService
     /// <paramref name="maxDepth"/>.
     /// </summary>
     private async Task<IReadOnlyList<GraphNodeRef>?> FindPathAsync(
-        GraphNodeRef from, GraphNodeRef to, int maxDepth, CancellationToken cancellationToken)
+        GraphNodeRef from, GraphNodeRef to, int maxDepth, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken)
     {
         if (from == to)
         {
@@ -132,7 +133,7 @@ public sealed class GraphService
 
             var next = new List<GraphNodeRef>();
             GraphNodeRef? meeting = null;
-            foreach (var step in await _repository.ExpandAsync(frontier, cancellationToken))
+            foreach (var step in await _repository.ExpandAsync(frontier, skip, cancellationToken))
             {
                 if (visited.TryAdd(step.To, step.From))
                 {

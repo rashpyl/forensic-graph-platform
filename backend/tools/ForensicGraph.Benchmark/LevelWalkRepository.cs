@@ -30,7 +30,7 @@ public sealed class LevelWalkRepository : IGraphRepository
 
         for (var depth = 1; depth <= maxDepth && frontier.Count > 0 && walk.Count < take; depth++)
         {
-            var steps = await _inner.ExpandAsync(frontier, cancellationToken);
+            var steps = await _inner.ExpandAsync(frontier, null, cancellationToken);
             frontier = steps.Select(s => s.To).Where(visited.Add).ToList();
             frontier.Sort(CompareAsPostgres);
             walk.AddRange(frontier.Select(node => new GraphWalkRow(node, depth)));
@@ -43,8 +43,8 @@ public sealed class LevelWalkRepository : IGraphRepository
         _inner.ExistsAsync(node, cancellationToken);
 
     public Task<IReadOnlyList<GraphStepRow>> ExpandAsync(
-        IReadOnlyCollection<GraphNodeRef> frontier, CancellationToken cancellationToken) =>
-        _inner.ExpandAsync(frontier, cancellationToken);
+        IReadOnlyCollection<GraphNodeRef> frontier, SkipPlacesAndOfficers? skip, CancellationToken cancellationToken) =>
+        _inner.ExpandAsync(frontier, skip, cancellationToken);
 
     public Task<GraphNodeData> GetNodesAsync(
         IReadOnlyCollection<GraphNodeRef> nodes, CancellationToken cancellationToken) =>

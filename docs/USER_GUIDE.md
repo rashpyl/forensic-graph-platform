@@ -52,7 +52,15 @@ Three navbar actions are always available:
   right corner of the map.
 - **Hover a marker** to see a compact tooltip with the event's title,
   address, type and severity.
-- **Click a marker** to open the full detail panel on the right.
+- **Click a marker** to open the full detail panel on the right. The map
+  zooms in to street level around the event.
+- **Opening an event from another page** (e.g. *Open* on an event in the graph)
+  zooms in until the event's pin leaves its cluster — events at exactly the
+  same spot spread out around it — and then opens the panel.
+- **The map remembers where you were.** When you come back from another
+  page, it shows the same place and zoom, until you close the browser tab or
+  sign out. An event opened from another page takes priority over the
+  remembered view.
 
 ### Filtering the map by type
 
@@ -161,7 +169,11 @@ The list of persons already attached to this event, each with their role.
 
 **Add a person**
 1. Type at least two letters of a name into the *Add person* box.
-   Suggestions appear after.
+   Suggestions appear after. Under each name you see what tells namesakes
+   apart: citizenship, the number of events and the latest one, e.g.
+   *CZ · 4 events · last: Apartment burglary, Brno, 12.10.2026* (hover it
+   for the full address). Every person search looks like this — under
+   *Add association*, on the graph start page and in *Find path to…*.
 2. Click a suggestion.
 3. Pick a role from the dropdown: *victim / suspect / witness /
    perpetrator / reporter / officer*.
@@ -334,21 +346,37 @@ bookmark it or send it to a colleague (they need their own account).
   - **Center here** opens the graph again from this node.
   - **Find path to…** see below.
   - **Open** goes to the event on the map or the person on the Persons page.
+- **Connections** in the card lists the node's lines on screen, by type:
+  events with the person's roles, associated people with the type,
+  confidence and note, linked events with the note, the place. Click a row
+  to light up the line and the neighbour in amber (the graph moves to the
+  neighbour if it is off screen); the card stays, so you can go through
+  the connections one by one. The **→** at the end of a row, or a double
+  click on it, opens the neighbour's card. Long lists show the first 10 and
+  **Show all**.
 - **Filters** in the toolbar hide node or line types; the graph itself does
   not change. *Predicted links* will be available with the ML module.
 - **Fit** shows the whole graph, **Re-layout** arranges it again,
   **Export PNG** saves the whole graph as a picture.
-- `Esc` closes the card or cancels picking the end of a path.
+- `Esc` closes the card (and clears the lit connection) or cancels picking
+  the end of a path.
 
 ### Finding a path
 1. Click the first node and then **Find path to…**.
-2. Click the second node, or search a person by name in the bar at the top
-   (they do not have to be on screen).
-3. The shortest connection of up to 4 steps is highlighted and everything
-   else is dimmed. The bar shows the number of steps; **Clear path**
-   removes the highlight.
+2. Optionally, in the bar at the top:
+   - **Max length** — 2, 4 (default) or 6 steps. One step is one line in
+     the graph: *person – event – person* is 2 steps.
+   - **Ignore places and officers** — the path does not go through places
+     or through people who are only police officers in their events. Both
+     connect many unrelated cases, so a path through them often means
+     little. The two ends you picked are always allowed.
+3. Click the second node, or search a person by name in the bar (they do
+   not have to be on screen).
+4. The shortest connection is highlighted and everything else is dimmed.
+   The bar shows the number of steps; **Clear path** removes the highlight.
 
-*No connection within 4 steps.* means there is none that short.
+*No connection within 4 steps.* means there is none that short (with the
+options you chose); try a longer one or clear *Ignore places and officers*.
 
 ### Large graphs
 - A graph opens with at most 150 nodes, the nearest ones. If more were

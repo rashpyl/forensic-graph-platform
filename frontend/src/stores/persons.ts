@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { personsApi } from '@/services/personsApi'
-import type { PersonDto, PersonWriteDto } from '@/types/api'
+import type { PersonDto, PersonListItemDto, PersonWriteDto } from '@/types/api'
 
 /**
  * Pinia store for the person feature. Kept intentionally minimal for the map
@@ -38,7 +38,8 @@ export const usePersonsStore = defineStore('persons', () => {
     return person
   }
 
-  async function search(q: string): Promise<PersonDto[]> {
+  /** Autocomplete: up to 20 matches, each with its event count and last event. */
+  async function search(q: string): Promise<PersonListItemDto[]> {
     const page = await personsApi.list({ q, pageSize: 20 })
     return page.items
   }

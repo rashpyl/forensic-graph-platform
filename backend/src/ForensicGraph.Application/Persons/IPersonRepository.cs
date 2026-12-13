@@ -10,7 +10,8 @@ public interface IPersonRepository
         IEnumerable<Guid> ids,
         CancellationToken cancellationToken);
 
-    Task<(IReadOnlyList<Person> Items, int TotalCount)> ListAsync(
+    /// <summary>A page of persons with their event count and last event, read in one query.</summary>
+    Task<(IReadOnlyList<PersonListRow> Items, int TotalCount)> ListAsync(
         PersonListQuery query,
         CancellationToken cancellationToken);
 
