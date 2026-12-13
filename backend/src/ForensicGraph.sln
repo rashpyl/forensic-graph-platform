@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ForensicGraph.Tests", "..\t
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ForensicGraph.DataGenerator", "..\tools\ForensicGraph.DataGenerator\ForensicGraph.DataGenerator.csproj", "{F7AA5290-3336-45A7-9D6C-794708759AB4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ForensicGraph.Benchmark", "..\tools\ForensicGraph.Benchmark\ForensicGraph.Benchmark.csproj", "{00344CB6-2CEF-43C4-977E-27BBF1ECEA53}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -48,5 +50,9 @@ Global
 		{F7AA5290-3336-45A7-9D6C-794708759AB4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F7AA5290-3336-45A7-9D6C-794708759AB4}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F7AA5290-3336-45A7-9D6C-794708759AB4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{00344CB6-2CEF-43C4-977E-27BBF1ECEA53}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{00344CB6-2CEF-43C4-977E-27BBF1ECEA53}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{00344CB6-2CEF-43C4-977E-27BBF1ECEA53}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{00344CB6-2CEF-43C4-977E-27BBF1ECEA53}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
