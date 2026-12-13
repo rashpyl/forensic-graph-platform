@@ -1,10 +1,12 @@
 using ForensicGraph.Application.Auditing;
 using ForensicGraph.Application.CrimeEvents;
+using ForensicGraph.Application.Graph;
 using ForensicGraph.Application.Locations;
 using ForensicGraph.Application.Persons;
 using ForensicGraph.Application.Users;
 using ForensicGraph.Infrastructure.Auditing;
 using ForensicGraph.Infrastructure.CrimeEvents;
+using ForensicGraph.Infrastructure.Graph;
 using ForensicGraph.Infrastructure.Identity;
 using ForensicGraph.Infrastructure.Locations;
 using ForensicGraph.Infrastructure.Persistence;
@@ -46,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IPersonRepository, PersonRepository>();
         services.AddScoped<IPersonAssociationRepository, PersonAssociationRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
+        services.AddScoped<IGraphRepository, GraphRepository>();
 
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<IAuditLogReader, AuditLogReader>();
@@ -54,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<PersonService>();
         services.AddScoped<PersonAssociationService>();
         services.AddScoped<LocationService>();
+        services.AddScoped<GraphService>();
 
         return services;
     }

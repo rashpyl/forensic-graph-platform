@@ -98,6 +98,9 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
   persons, link related events, delete).
 - **Persons** in the navbar opens the searchable person catalogue; click a name to see and edit
   the person's associations with other persons.
+- **Graph** in the navbar, or **Show in graph** on an event, place or person, shows the
+  connections between events, persons and places; double-click a node to expand it,
+  **Find path to…** highlights the shortest connection between two nodes.
 - **New Person** opens the create-person dialog from anywhere.
 - **About** shows a short summary of the project.
 - As Admin: **Users** manages accounts and roles, **Audit log** shows who changed what and when.
@@ -106,6 +109,10 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) — using the application.
 - [`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) — architecture, conventions and the
   security model (section 3.6).
+- [`backend/tools/ForensicGraph.DataGenerator/README.md`](backend/tools/ForensicGraph.DataGenerator/README.md)
+  — synthetic data for benchmarks and link-prediction experiments.
+- [`docs/benchmarks/README.md`](docs/benchmarks/README.md) — graph query benchmark: method,
+  commands and results.
 
 ### Tests
 

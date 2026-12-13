@@ -26,4 +26,9 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     },
   },
+  build: {
+    // The Graph page chunk is mostly Cytoscape (~580 kB minified). It is loaded lazily,
+    // only when the graph is opened, so it does not slow down the rest of the app.
+    chunkSizeWarningLimit: 700,
+  },
 })

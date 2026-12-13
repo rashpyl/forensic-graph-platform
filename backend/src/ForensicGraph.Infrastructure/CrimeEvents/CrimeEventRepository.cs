@@ -77,6 +77,50 @@ public sealed class CrimeEventRepository : ICrimeEventRepository
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<MapPointDto>> ListMapPointsAsync(
+        MapPointsQuery query,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        IQueryable<CrimeEvent> q = _db.CrimeEvents
+            .AsNoTracking()
+            .Where(e => e.Latitude != null && e.Longitude != null);
+
+        if (query.From.HasValue)
+        {
+            q = q.Where(e => e.OccurredAt >= query.From.Value);
+        }
+
+        if (query.To.HasValue)
+        {
+            q = q.Where(e => e.OccurredAt <= query.To.Value);
+        }
+
+        if (query.Types is { Count: > 0 })
+        {
+            var types = query.Types.Distinct().ToArray();
+            q = q.Where(e => types.Contains(e.EventType));
+        }
+
+        // Projected in SQL: only the marker columns are read, no entity is materialised.
+        return await q
+            .OrderByDescending(e => e.OccurredAt)
+            .ThenBy(e => e.Id)
+            .Take(take)
+            .Select(e => new MapPointDto
+            {
+                Id = e.Id,
+                Title = e.Title,
+                Latitude = e.Latitude!.Value,
+                Longitude = e.Longitude!.Value,
+                Severity = e.Severity,
+                EventType = e.EventType,
+                OccurredAt = e.OccurredAt,
+                Address = e.Address,
+            })
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetTitlesAsync(
         IEnumerable<Guid> ids,
         CancellationToken cancellationToken)

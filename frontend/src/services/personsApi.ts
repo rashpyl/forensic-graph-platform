@@ -4,6 +4,7 @@ import type {
   PersonAssociationDto,
   PersonAssociationWriteDto,
   PersonDto,
+  PersonListItemDto,
   PersonListQuery,
   PersonWriteDto,
 } from '@/types/api'
@@ -14,8 +15,8 @@ import type {
  * Associations are addressed by the other person's id, in either direction.
  */
 export const personsApi = {
-  async list(query: PersonListQuery = {}): Promise<PagedResult<PersonDto>> {
-    const { data } = await apiClient.get<PagedResult<PersonDto>>('/api/persons', {
+  async list(query: PersonListQuery = {}): Promise<PagedResult<PersonListItemDto>> {
+    const { data } = await apiClient.get<PagedResult<PersonListItemDto>>('/api/persons', {
       params: query,
     })
     return data

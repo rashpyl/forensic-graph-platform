@@ -20,3 +20,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Synthetic datasets: ground truth of the data generator (regenerated from the seed)
+data/synthetic/

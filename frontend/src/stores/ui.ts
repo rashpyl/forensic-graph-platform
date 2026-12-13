@@ -9,7 +9,29 @@ import type { CrimeEventDto, PersonDto } from '@/types/api'
  *  - Open/closed flags for the modal dialogs and the About modal.
  *  - The event / person being edited: the "new" dialogs switch to edit mode
  *    while one is set.
+ *  - Where the map was looked at, so coming back to it shows the same place.
  */
+
+/** Centre and zoom of the map; kept for the browser tab and dropped on sign-out. */
+export interface MapViewState {
+  lat: number
+  lng: number
+  zoom: number
+}
+
+const MAP_VIEW_KEY = 'fg.map.view'
+
+function loadMapView(): MapViewState | null {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(MAP_VIEW_KEY) ?? 'null') as Partial<MapViewState> | null
+    return raw && Number.isFinite(raw.lat) && Number.isFinite(raw.lng) && Number.isFinite(raw.zoom)
+      ? { lat: raw.lat!, lng: raw.lng!, zoom: raw.zoom! }
+      : null
+  } catch {
+    return null
+  }
+}
+
 export const useUiStore = defineStore('ui', () => {
   const isPickingLocation = ref(false)
   const isNewEventDialogOpen = ref(false)
@@ -20,6 +42,7 @@ export const useUiStore = defineStore('ui', () => {
   const isNewPersonDialogOpen = ref(false)
   const isAboutModalOpen = ref(false)
   const isChangePasswordDialogOpen = ref(false)
+  const mapView = ref<MapViewState | null>(loadMapView())
 
   function startPickingLocation(): void {
     isPickingLocation.value = true
@@ -79,6 +102,24 @@ export const useUiStore = defineStore('ui', () => {
     isChangePasswordDialogOpen.value = false
   }
 
+  function saveMapView(view: MapViewState): void {
+    mapView.value = view
+    try {
+      sessionStorage.setItem(MAP_VIEW_KEY, JSON.stringify(view))
+    } catch {
+      // Storage may be unavailable; the view is still kept for this page load.
+    }
+  }
+
+  function resetMapView(): void {
+    mapView.value = null
+    try {
+      sessionStorage.removeItem(MAP_VIEW_KEY)
+    } catch {
+      // Nothing to remove.
+    }
+  }
+
   return {
     isPickingLocation,
     isNewEventDialogOpen,
@@ -88,6 +129,7 @@ export const useUiStore = defineStore('ui', () => {
     isNewPersonDialogOpen,
     isAboutModalOpen,
     isChangePasswordDialogOpen,
+    mapView,
     startPickingLocation,
     cancelPicking,
     locationPicked,
@@ -100,5 +142,7 @@ export const useUiStore = defineStore('ui', () => {
     closeAboutModal,
     openChangePasswordDialog,
     closeChangePasswordDialog,
+    saveMapView,
+    resetMapView,
   }
 })

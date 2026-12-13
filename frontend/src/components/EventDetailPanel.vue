@@ -11,7 +11,9 @@ import { formatApiError } from '@/services/apiError'
 import { formatDateEU, formatDateTimeEU } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { labelForEventType } from '@/composables/useEventType'
-import type { EventRole, LocationDto, PersonDto } from '@/types/api'
+import { eventRoles, labelForEventRole } from '@/composables/useEventRole'
+import type { EventRole, LocationDto, PersonDto, PersonListItemDto } from '@/types/api'
+import PersonSuggestion from './PersonSuggestion.vue'
 
 /**
  * Right-side detail panel. Slides in whenever
@@ -31,16 +33,7 @@ const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { canEdit } = storeToRefs(useAuthStore())
-const { selected, events } = storeToRefs(eventsStore)
-
-const ROLES: EventRole[] = [
-  'victim',
-  'suspect',
-  'witness',
-  'perpetrator',
-  'reporter',
-  'officer',
-]
+const { selected, points } = storeToRefs(eventsStore)
 
 // ── Place ───────────────────────────────────────────────────────
 const place = ref<LocationDto | null>(null)
@@ -94,7 +87,7 @@ async function openPlaceEvent(id: string) {
 // ── Add person ──────────────────────────────────────────────────
 const personQuery = ref('')
 const personRole = ref<EventRole>('victim')
-const personSuggestions = ref<PersonDto[]>([])
+const personSuggestions = ref<PersonListItemDto[]>([])
 const selectedPerson = ref<PersonDto | null>(null)
 const personSearchDebounce = ref<ReturnType<typeof setTimeout> | null>(null)
 const isAddingPerson = ref(false)
@@ -160,8 +153,9 @@ const linkNote = ref<string>('')
 const isLinking = ref(false)
 const linkError = ref<string | null>(null)
 
+// Candidates come from the map markers, so events without coordinates cannot be picked.
 const linkCandidates = computed(() =>
-  events.value.filter(
+  points.value.filter(
     (e) =>
       e.id !== selected.value?.id &&
       !selected.value?.links.some((l) => l.otherEventId === e.id),
@@ -249,7 +243,12 @@ function close() {
           :style="{ background: colorForSeverity(selected.severity) }"
           :title="labelForSeverity(selected.severity)"
         >{{ selected.severity }}</span>
-        <h2 class="panel-title">{{ selected.title }}</h2>
+        <div class="title-block">
+          <h2 class="panel-title">{{ selected.title }}</h2>
+          <RouterLink class="text-link" :to="{ name: 'graph', query: { node: `event:${selected.id}` } }">
+            Show in graph
+          </RouterLink>
+        </div>
       </div>
       <div class="header-actions">
         <button v-if="canEdit" class="btn ghost small" @click="edit">✎ Edit</button>
@@ -298,6 +297,12 @@ function close() {
               >
                 {{ isPlaceOpen ? '▾' : '▸' }} {{ place.events.length }} events at this place
               </button>
+              <RouterLink
+                class="text-link"
+                :to="{ name: 'graph', query: { node: `location:${selected.locationId}` } }"
+              >
+                Show place in graph
+              </RouterLink>
             </span>
           </div>
           <ul v-if="isPlaceOpen && otherPlaceEvents.length" class="place-events">
@@ -329,7 +334,7 @@ function close() {
         <ul v-if="selected.persons.length" class="person-list">
           <li v-for="p in selected.persons" :key="`${p.personId}-${p.role}`" class="person-row">
             <span class="person-name">{{ p.firstName }} {{ p.lastName }}</span>
-            <span class="role-badge" :data-role="p.role">{{ p.role }}</span>
+            <span class="role-badge" :data-role="p.role">{{ labelForEventRole(p.role) }}</span>
             <button v-if="canEdit" class="icon-btn small" @click="removePerson(p.personId, p.role)" aria-label="Remove">✕</button>
           </li>
         </ul>
@@ -350,15 +355,12 @@ function close() {
                 class="autocomplete-item"
                 @click="pickPerson(s)"
               >
-                {{ s.firstName }} {{ s.lastName }}
-                <span v-if="s.citizenships.length" class="autocomplete-hint">
-                  ({{ s.citizenships.join(', ') }})
-                </span>
+                <PersonSuggestion :person="s" />
               </li>
             </ul>
           </div>
           <select v-model="personRole" class="role-select">
-            <option v-for="r in ROLES" :key="r" :value="r">{{ r }}</option>
+            <option v-for="r in eventRoles" :key="r" :value="r">{{ labelForEventRole(r) }}</option>
           </select>
           <button
             class="btn primary small"
@@ -483,6 +485,16 @@ function close() {
   flex-shrink: 0;
 }
 
+.title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title-block .text-link { font-size: 0.8rem; }
+
 .panel-title {
   font-size: 0.95rem;
   font-weight: 600;
@@ -548,17 +560,20 @@ function close() {
   gap: 2px;
 }
 
-.place-toggle {
+.place-toggle,
+.text-link {
   background: none;
   border: none;
   padding: 0;
   color: #a5b4fc;
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.place-toggle:hover { text-decoration: underline; }
+.place-toggle:hover,
+.text-link:hover { text-decoration: underline; }
 
 .place-events {
   list-style: none;
@@ -731,8 +746,6 @@ function close() {
 }
 
 .autocomplete-item:hover { background: #2d3148; }
-
-.autocomplete-hint { color: #94a3b8; font-size: 0.75rem; margin-left: 4px; }
 
 .role-select { min-width: 100px; }
 .full-width { width: 100%; }

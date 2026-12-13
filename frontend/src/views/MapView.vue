@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster'
@@ -7,17 +8,20 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
 import { storeToRefs } from 'pinia'
 
+import { useAuthStore } from '@/stores/auth'
 import { useEventsStore } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { useUiStore } from '@/stores/ui'
+import { formatApiError } from '@/services/apiError'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
-import type { CrimeEventDto, EventType } from '@/types/api'
+import type { EventType, MapPointDto } from '@/types/api'
 import NewEventDialog from '@/components/NewEventDialog.vue'
 import EventDetailPanel from '@/components/EventDetailPanel.vue'
 
 /**
- * Full-viewport Leaflet map. Displays every geolocated crime event as a
+ * Full-viewport Leaflet map. Displays every geolocated crime event (light
+ * points from GET /api/events/map-points, not a page of full events) as a
  * severity-coloured circle marker inside a marker-cluster group so the
  * viewport stays legible even in dense areas. Hover shows a compact
  * tooltip (title + address + type + severity); click loads the event detail into
@@ -29,12 +33,21 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
  * When the user hits "New Event" in the navbar the UI store flips into
  * <c>isPickingLocation</c> mode: the map swaps its cursor + click handler
  * to capture a lat/lng pair and hands it off to <see cref="NewEventDialog"/>.
+ *
+ * `?event={id}` (e.g. Open on the Graph page) zooms in until the event's
+ * marker leaves its cluster and then selects the event.
+ *
+ * The centre and zoom are kept in the UI store, so coming back to the map shows
+ * the same place; `?event=` wins over the remembered view.
  */
 
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
 const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
-const { geolocatedEvents, isLoading, error, selected } = storeToRefs(eventsStore)
+const { points, truncated, isLoading, error, selected } = storeToRefs(eventsStore)
 const { isPickingLocation } = storeToRefs(uiStore)
 
 const mapContainer = ref<HTMLDivElement | null>(null)
@@ -43,6 +56,11 @@ let clusterGroup: L.MarkerClusterGroup | null = null
 
 const DEFAULT_CENTER: L.LatLngExpression = [50.0755, 14.4378] // Prague
 const DEFAULT_ZOOM = 5
+/** Street level: an opened event is shown at least this close. */
+const EVENT_ZOOM = 16
+/** Leaflet does not promise to call back (e.g. a move is interrupted), so waits are capped. */
+const REVEAL_TIMEOUT_MS = 3000
+const MARKERS_READY_TIMEOUT_MS = 5000
 
 // ── Type filter ─────────────────────────────────────────────────
 const TYPE_FILTER_KEY = 'fg.map.eventTypes'
@@ -77,7 +95,7 @@ function toggleType(type: EventType) {
 
 const typeCounts = computed(() => {
   const counts = new Map<EventType, number>()
-  for (const e of geolocatedEvents.value) {
+  for (const e of points.value) {
     counts.set(e.eventType, (counts.get(e.eventType) ?? 0) + 1)
   }
   return counts
@@ -85,8 +103,8 @@ const typeCounts = computed(() => {
 
 const visibleEvents = computed(() =>
   activeTypes.value.length
-    ? geolocatedEvents.value.filter((e) => activeTypes.value.includes(e.eventType))
-    : geolocatedEvents.value,
+    ? points.value.filter((e) => activeTypes.value.includes(e.eventType))
+    : points.value,
 )
 
 const canvasClass = computed(() => ({
@@ -94,7 +112,7 @@ const canvasClass = computed(() => ({
   'picking-mode': isPickingLocation.value,
 }))
 
-function buildMarker(event: CrimeEventDto & { latitude: number; longitude: number }): L.CircleMarker {
+function buildMarker(event: MapPointDto): L.CircleMarker {
   const marker = L.circleMarker([event.latitude, event.longitude], {
     radius: 9,
     color: '#0f172a',
@@ -132,12 +150,90 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
+const markersById = new Map<string, L.CircleMarker>()
+
+/**
+ * Resolves when the cluster group has taken in the current markers: with chunked
+ * loading that happens over several frames, and zoomToShowLayer fails on a marker
+ * that has not been clustered yet. Never waits longer than MARKERS_READY_TIMEOUT_MS.
+ */
+let markersReady: Promise<void> = Promise.resolve()
+let finishMarkers: (() => void) | null = null
+
 function refreshMarkers() {
   if (!clusterGroup) return
+  finishMarkers?.()
+  finishMarkers = null
+  markersById.clear()
   clusterGroup.clearLayers()
-  for (const event of visibleEvents.value) {
-    clusterGroup.addLayer(buildMarker(event))
+
+  const events = visibleEvents.value
+  if (!events.length) {
+    markersReady = Promise.resolve()
+    return
   }
+  markersReady = new Promise<void>((resolve) => {
+    const finish = () => {
+      window.clearTimeout(timer)
+      resolve()
+    }
+    const timer = window.setTimeout(finish, MARKERS_READY_TIMEOUT_MS)
+    finishMarkers = finish
+  })
+  const markers = events.map((event) => {
+    const marker = buildMarker(event)
+    markersById.set(event.id, marker)
+    return marker
+  })
+  // One bulk add: clusters are computed once, not after every marker.
+  clusterGroup.addLayers(markers)
+}
+
+/** Starts a Leaflet action that reports back through `done`, giving up after `ms`. */
+function within(ms: number, start: (done: () => void) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms)
+    start(() => {
+      window.clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
+let revealSeq = 0
+
+/**
+ * Brings the event into view: zooms in until its marker leaves the cluster (or
+ * spiderfies a pile of events at one spot), then at least to street level. An
+ * event without a marker (filtered out, or not among the map points) is flown
+ * to by its coordinates, when they are known.
+ */
+async function revealEvent(id: string, point: L.LatLngExpression | null): Promise<void> {
+  const seq = ++revealSeq
+  await markersReady
+  const group = clusterGroup
+  if (seq !== revealSeq || !map || !group) return
+
+  const marker = markersById.get(id)
+  if (marker && group.hasLayer(marker)) {
+    await within(REVEAL_TIMEOUT_MS, (done) => group.zoomToShowLayer(marker, done))
+    const current = map
+    // In a sparse area the marker leaves its cluster while the whole region is still in view.
+    if (seq !== revealSeq || !current || !current.hasLayer(marker) || current.getZoom() >= EVENT_ZOOM) return
+    await within(REVEAL_TIMEOUT_MS, (done) => {
+      current.once('moveend', done)
+      current.flyTo(marker.getLatLng(), EVENT_ZOOM, { duration: 0.6 })
+    })
+  } else if (point) {
+    map.flyTo(point, Math.max(map.getZoom(), EVENT_ZOOM), { duration: 0.6 })
+  }
+}
+
+function rememberView() {
+  // After sign-out the map is still torn down and must not store the view again.
+  if (!map || !authStore.isAuthenticated) return
+  const center = map.getCenter()
+  uiStore.saveMapView({ lat: center.lat, lng: center.lng, zoom: map.getZoom() })
 }
 
 function handleMapClick(e: L.LeafletMouseEvent) {
@@ -151,12 +247,39 @@ function handleEscape(e: KeyboardEvent) {
   }
 }
 
+/** The event in `?event=` could not be opened. */
+const openError = ref<string | null>(null)
+
+/** Markers of the first load are on the map. */
+let initialLoad: Promise<void> = Promise.resolve()
+
+/**
+ * Zooms to the event in `?event=`, then selects it, and drops the parameter so it
+ * is not applied again.
+ */
+async function openEventFromQuery(): Promise<void> {
+  const id = route.query.event
+  if (typeof id !== 'string') return
+  void router.replace({ query: { ...route.query, event: undefined } })
+  openError.value = null
+  try {
+    await initialLoad
+    await revealEvent(id, null)
+    await eventsStore.select(id)
+  } catch (err) {
+    openError.value = formatApiError(err)
+  }
+}
+
+watch(() => route.query.event, () => void openEventFromQuery())
+
 onMounted(async () => {
   if (!mapContainer.value) return
 
+  const saved = uiStore.mapView
   map = L.map(mapContainer.value, {
-    center: DEFAULT_CENTER,
-    zoom: DEFAULT_ZOOM,
+    center: saved ? [saved.lat, saved.lng] : DEFAULT_CENTER,
+    zoom: saved?.zoom ?? DEFAULT_ZOOM,
     worldCopyJump: true,
   })
 
@@ -168,39 +291,53 @@ onMounted(async () => {
   clusterGroup = L.markerClusterGroup({
     showCoverageOnHover: false,
     maxClusterRadius: 60,
+    // Tens of thousands of markers are added in chunks so the page stays responsive.
+    chunkedLoading: true,
+    chunkProgress: (processed, total) => {
+      if (processed >= total) finishMarkers?.()
+    },
   })
   map.addLayer(clusterGroup)
 
   map.on('click', handleMapClick)
+  map.on('moveend', rememberView)
   window.addEventListener('keydown', handleEscape)
 
-  try {
-    await Promise.all([
-      eventsStore.fetchAll(),
-      personsStore.fetchAll(),
-    ])
-  } catch {
-    // error state is surfaced via the store; the map stays usable.
-  }
-  refreshMarkers()
+  initialLoad = (async () => {
+    try {
+      await Promise.all([
+        eventsStore.fetchMapPoints(),
+        personsStore.fetchAll(),
+      ])
+    } catch {
+      // error state is surfaced via the store; the map stays usable.
+    }
+    refreshMarkers()
+    await markersReady
+  })()
+  void openEventFromQuery()
+  await initialLoad
 })
 
 watch(visibleEvents, () => {
   refreshMarkers()
 })
 
-// When a newly-created event is picked in the store, gently pan/zoom to it.
+// When an event is selected (a marker click, a new event, or one opened by a link), bring it into view.
 watch(selected, (event) => {
-  if (event && typeof event.latitude === 'number' && typeof event.longitude === 'number' && map) {
-    map.flyTo([event.latitude, event.longitude], Math.max(map.getZoom(), 11), { duration: 0.6 })
+  if (event) openError.value = null
+  if (event && typeof event.latitude === 'number' && typeof event.longitude === 'number') {
+    void revealEvent(event.id, [event.latitude, event.longitude])
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleEscape)
+  finishMarkers?.()
   map?.remove()
   map = null
   clusterGroup = null
+  markersById.clear()
 })
 </script>
 
@@ -215,6 +352,12 @@ onBeforeUnmount(() => {
     <div v-else-if="isLoading" class="map-status loading">Loading events…</div>
     <div v-else-if="error" class="map-status error">
       Could not load events: {{ error }}
+    </div>
+    <div v-else-if="openError" class="map-status error">
+      Could not open the event: {{ openError }}
+    </div>
+    <div v-else-if="truncated" class="map-status warning">
+      Only the newest {{ points.length.toLocaleString('en') }} events are shown on the map.
     </div>
 
     <div class="type-filter" role="group" aria-label="Filter events by type">
@@ -239,7 +382,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div class="type-summary">
-        Showing {{ visibleEvents.length }} of {{ geolocatedEvents.length }} events
+        Showing {{ visibleEvents.length }} of {{ points.length }} events
       </div>
     </div>
 
@@ -298,6 +441,11 @@ onBeforeUnmount(() => {
   background: rgba(99, 102, 241, 0.85);
   border-color: #a5b4fc;
   color: #f1f5f9;
+}
+
+.map-status.warning {
+  background: rgba(146, 64, 14, 0.85);
+  border-color: #f59e0b;
 }
 
 .map-status.error {

@@ -20,6 +20,7 @@ namespace ForensicGraph.Api.Extensions;
 ///   another event was being attached to it); repeating the request succeeds</item>
 ///   <item><see cref="ValidationFailedException"/> → 400</item>
 ///   <item><see cref="UnauthorizedAccessException"/> → 401</item>
+///   <item><see cref="QueryTimeoutException"/> → 503: the query was too expensive, a smaller one will succeed</item>
 ///   <item>anything else → 500</item>
 /// </list>
 /// Stack traces are only emitted for 500s in Development.
@@ -111,6 +112,10 @@ internal sealed class GlobalExceptionHandler(
             StatusCodes.Status401Unauthorized,
             "Authentication is required.",
             "https://datatracker.ietf.org/doc/html/rfc7235#section-3.1"),
+        QueryTimeoutException => (
+            StatusCodes.Status503ServiceUnavailable,
+            "The query took too long.",
+            "https://datatracker.ietf.org/doc/html/rfc7231#section-6.6.4"),
         _ when exception is ConflictException || ConcurrentWriteViolation(exception) is not null => (
             StatusCodes.Status409Conflict,
             "Request conflicts with the current state.",

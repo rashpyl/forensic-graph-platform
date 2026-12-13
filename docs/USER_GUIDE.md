@@ -14,14 +14,16 @@ If you are looking for how the app is *built*, see [`DEVELOPER_GUIDE.md`](./DEVE
 
 The Forensic Graph Platform is an interactive world map for pinning crime
 events, describing them, attaching the people involved, and manually
-recording which events you believe are connected.
+recording which events you believe are connected. The **Graph** page shows
+how events, persons and places are connected.
 
-Two pages are available from the navbar:
+Three pages are available from the navbar:
 
 | Page       | Purpose                                                       |
 |------------|---------------------------------------------------------------|
 | **Map**    | Primary workspace. All events are pins on a world map.        |
 | **Persons**| Searchable catalogue of every person known to the system.     |
+| **Graph**  | Events, persons and places as a network of connections.       |
 
 Three navbar actions are always available:
 
@@ -50,7 +52,15 @@ Three navbar actions are always available:
   right corner of the map.
 - **Hover a marker** to see a compact tooltip with the event's title,
   address, type and severity.
-- **Click a marker** to open the full detail panel on the right.
+- **Click a marker** to open the full detail panel on the right. The map
+  zooms in to street level around the event.
+- **Opening an event from another page** (e.g. *Open* on an event in the graph)
+  zooms in until the event's pin leaves its cluster — events at exactly the
+  same spot spread out around it — and then opens the panel.
+- **The map remembers where you were.** When you come back from another
+  page, it shows the same place and zoom, until you close the browser tab or
+  sign out. An event opened from another page takes priority over the
+  remembered view.
 
 ### Filtering the map by type
 
@@ -80,7 +90,7 @@ each with the number of events of that type on the map.
    |---------------|------------------------------------------------------------|
    | Title         | Required. Max 200 characters.                              |
    | Type          | Required. Theft, burglary, robbery, assault, drug offense, fraud, vandalism, public disorder, homicide or other. |
-   | Description   | Optional free text. Max 4000 characters.                   |
+   | Description   | Required free text. Max 2000 characters.                   |
    | Address       | Optional human-readable address. Max 500 characters.       |
    | Occurred at   | Date and time in **local** (European) time. Required.      |
    | Severity      | 1–5. The colour swatch updates live.                       |
@@ -112,6 +122,8 @@ add and ✕ buttons and the danger zone).
 ### 4.1 Summary
 Title, severity chip, type, occurred-at (formatted `dd.mm.yyyy HH:mm`
 in your local time zone), address, coordinates, place and description.
+**Show in graph** under the title opens the event on the
+[Graph page](#6-graph-page).
 
 ### 4.2 Places
 A *place* groups events that happened at the same spot: every event with
@@ -127,6 +139,9 @@ The **Place** row of the summary shows the place's address and:
 - *Only this event* — no other event has happened at this place.
 - *—* — the event has no coordinates, so it belongs to no place.
 
+**Show place in graph** opens the place with all its events on the Graph
+page.
+
 When an event moves (see [4.3](#43-editing-an-event)) it joins a place
 near its new position, and a place left without events disappears. Both
 are recorded in the audit log.
@@ -140,6 +155,8 @@ need and click **Save**; the panel and the pin update immediately.
   them to move the pin; leave both empty to remove the coordinates.
 - **Type** — events from before types existed got one guessed from their
   title, and *Other* when no keyword matched. Correct them here.
+- **Description** is required. Older events may have none; add one
+  before saving.
 - **Someone else saved first.** If another user changed the event after
   you opened the dialog, saving shows *Someone changed this event in the
   meantime* and nothing is overwritten. Click **Load latest version** to
@@ -152,7 +169,11 @@ The list of persons already attached to this event, each with their role.
 
 **Add a person**
 1. Type at least two letters of a name into the *Add person* box.
-   Suggestions appear after.
+   Suggestions appear after. Under each name you see what tells namesakes
+   apart: citizenship, the number of events and the latest one, e.g.
+   *CZ · 4 events · last: Apartment burglary, Brno, 12.10.2026* (hover it
+   for the full address). Every person search looks like this — under
+   *Add association*, on the graph start page and in *Find path to…*.
 2. Click a suggestion.
 3. Pick a role from the dropdown: *victim / suspect / witness /
    perpetrator / reporter / officer*.
@@ -209,6 +230,7 @@ Navigate via the **Persons** link in the navbar.
 - **Click a name** (▸) to expand the row. The expanded row shows the
   person's associations and, for Analysts and Admins, **✎ Edit person**
   and the **Danger zone**. Click the name again (▾) to collapse it.
+  **Show in graph** opens the person on the Graph page.
 - **Delete person** in the danger zone removes the person after you
   confirm with **Delete**. This cascades: the person's event assignments
   and associations are removed as well.
@@ -280,7 +302,97 @@ panel and in the Persons page.
 
 ---
 
-## 6. Understanding what you see on first launch
+## 6. Graph page
+
+The Graph page draws events, persons and places as nodes and their
+connections as lines, so you can see what connects a person to an event
+or two events to each other.
+
+### Opening the graph
+- **Show in graph** under an event's title in the detail panel, or
+  **Show place in graph** in its *Place* row.
+- **Show in graph** in a person's expanded row on the Persons page.
+- **Graph** in the navbar returns to the graph you had open. The first time
+  it asks for a person to start from: type part of a name and pick one.
+
+The page address contains the start node and the depth, so you can
+bookmark it or send it to a colleague (they need their own account).
+
+### Reading the graph
+| Shape | Node |
+|-------|------|
+| Rectangle | Event, coloured by severity like the map pins |
+| Circle | Person |
+| Diamond | Place (events less than 50 m apart) |
+
+| Line | Connection |
+|------|------------|
+| Involved in | A person's roles in an event |
+| Linked to | Events marked as related (thicker) |
+| Located at | An event at a place (thin) |
+| Associated with | Persons who know each other; thicker = higher confidence |
+
+- The node the graph was opened from has a thick white outline.
+- A **+N** badge means N neighbours of the node are not on screen.
+- Click a line to see what it means: the roles, the association type and
+  confidence, or the note of a link.
+- The legend in the corner can be folded with its header.
+
+### Working with the graph
+- **Depth** (1–3): how many steps from the start node are shown.
+- **Click a node** to open its card with details and these buttons:
+  - **Expand** (or double-click the node) adds the neighbours not on screen.
+  - **Collapse** hides the neighbours that are connected only to this node.
+  - **Center here** opens the graph again from this node.
+  - **Find path to…** see below.
+  - **Open** goes to the event on the map or the person on the Persons page.
+- **Connections** in the card lists the node's lines on screen, by type:
+  events with the person's roles, associated people with the type,
+  confidence and note, linked events with the note, the place. Click a row
+  to light up the line and the neighbour in amber (the graph moves to the
+  neighbour if it is off screen); the card stays, so you can go through
+  the connections one by one. The **→** at the end of a row, or a double
+  click on it, opens the neighbour's card. Long lists show the first 10 and
+  **Show all**.
+- **Filters** in the toolbar hide node or line types; the graph itself does
+  not change. *Predicted links* will be available with the ML module.
+- **Fit** shows the whole graph, **Re-layout** arranges it again,
+  **Export PNG** saves the whole graph as a picture.
+- `Esc` closes the card (and clears the lit connection) or cancels picking
+  the end of a path.
+
+### Finding a path
+1. Click the first node and then **Find path to…**.
+2. Optionally, in the bar at the top:
+   - **Max length** — 2, 4 (default) or 6 steps. One step is one line in
+     the graph: *person – event – person* is 2 steps.
+   - **Ignore places and officers** — the path does not go through places
+     or through people who are only police officers in their events. Both
+     connect many unrelated cases, so a path through them often means
+     little. The two ends you picked are always allowed.
+3. Click the second node, or search a person by name in the bar (they do
+   not have to be on screen).
+4. The shortest connection is highlighted and everything else is dimmed.
+   The bar shows the number of steps; **Clear path** removes the highlight.
+
+*No connection within 4 steps.* means there is none that short (with the
+options you chose); try a longer one or clear *Ignore places and officers*.
+
+### Large graphs
+- A graph opens with at most 150 nodes, the nearest ones. If more were
+  found, a banner says *The graph was cut to 150 nodes*. Lower the depth or
+  start from a more specific node.
+- At most 300 nodes fit on screen. *Too many nodes on screen* asks you to
+  collapse something or center on another node.
+- *The graph around this node is too large, reduce the depth.* means the
+  server gave up after 5 seconds.
+
+The graph only shows data. Viewers see it the same way; to change
+anything, **Open** the event or person.
+
+---
+
+## 7. Understanding what you see on first launch
 
 The app ships with **seeded demo data** in Development mode: around 50
 persons and 30 events spread across Prague, Kyiv, Lviv, and Berlin, plus
@@ -291,7 +403,7 @@ sees the same picture. If the database is empty the first `dotnet run`
 inserts the demo data automatically.
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 **"I don't see any pins."**
 - Zoom out — you may be looking at an empty region.

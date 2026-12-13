@@ -14,7 +14,8 @@ import {
   labelForConfidence,
 } from '@/composables/useAssociationType'
 import { formatDateEU, formatDateTimeEU } from '@/composables/useDateTime'
-import type { AssociationType, PersonAssociationDto, PersonDto } from '@/types/api'
+import type { AssociationType, PersonAssociationDto, PersonDto, PersonListItemDto } from '@/types/api'
+import PersonSuggestion from './PersonSuggestion.vue'
 
 /**
  * Known associations of one person, shown in the person's expanded row.
@@ -160,7 +161,7 @@ async function confirmDelete(): Promise<void> {
 
 // ── Add form ───────────────────────────────────────────────────────────────
 const query = ref('')
-const suggestions = ref<PersonDto[]>([])
+const suggestions = ref<PersonListItemDto[]>([])
 const picked = ref<PersonDto | null>(null)
 const newType = ref<AssociationType>('other')
 const newConfidence = ref(DEFAULT_CONFIDENCE)
@@ -335,8 +336,7 @@ async function add(): Promise<void> {
       <ul v-if="suggestions.length && !picked" class="suggestions">
         <li v-for="s in suggestions" :key="s.id">
           <button type="button" class="suggestion" @click="pick(s)">
-            {{ fullName(s) }}
-            <span v-if="s.citizenships.length" class="hint">{{ s.citizenships.join(', ') }}</span>
+            <PersonSuggestion :person="s" />
           </button>
         </li>
       </ul>
@@ -555,7 +555,6 @@ textarea:focus {
 }
 
 .suggestion:hover { background: #2d3148; }
-.hint { color: #94a3b8; font-size: 0.75rem; margin-left: 4px; }
 
 .form-actions {
   display: flex;

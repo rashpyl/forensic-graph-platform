@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { personsApi } from '@/services/personsApi'
-import type { PersonDto, PersonWriteDto } from '@/types/api'
+import type { PersonDto, PersonListItemDto, PersonWriteDto } from '@/types/api'
 
 /**
  * Pinia store for the person feature. Kept intentionally minimal for the map
@@ -29,7 +29,17 @@ export const usePersonsStore = defineStore('persons', () => {
     }
   }
 
-  async function search(q: string): Promise<PersonDto[]> {
+  /** Loads one person into the list, e.g. for a link to someone beyond the first page. */
+  async function fetchOne(id: string): Promise<PersonDto> {
+    const person = await personsApi.get(id)
+    const index = persons.value.findIndex((p) => p.id === id)
+    if (index >= 0) persons.value.splice(index, 1, person)
+    else persons.value.push(person)
+    return person
+  }
+
+  /** Autocomplete: up to 20 matches, each with its event count and last event. */
+  async function search(q: string): Promise<PersonListItemDto[]> {
     const page = await personsApi.list({ q, pageSize: 20 })
     return page.items
   }
@@ -55,14 +65,22 @@ export const usePersonsStore = defineStore('persons', () => {
     persons.value = persons.value.filter((p) => p.id !== id)
   }
 
+  /** Forgets everything loaded, e.g. on sign-out. */
+  function reset(): void {
+    persons.value = []
+    error.value = null
+  }
+
   return {
     persons,
     isLoading,
     error,
     fetchAll,
+    fetchOne,
     search,
     create,
     update,
     remove,
+    reset,
   }
 })
