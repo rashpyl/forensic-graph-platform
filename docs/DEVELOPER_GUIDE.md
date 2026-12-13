@@ -21,7 +21,8 @@ forensic-graph-platform/
 ├── backend/tests/
 │   └── ForensicGraph.Tests/              xUnit tests
 ├── backend/tools/
-│   └── ForensicGraph.DataGenerator/      Synthetic data generator (CLI)
+│   ├── ForensicGraph.DataGenerator/      Synthetic data generator (CLI)
+│   └── ForensicGraph.Benchmark/          Graph query benchmark (CLI)
 ├── frontend/
 │   └── src/
 │       ├── views/                        Route-level pages
@@ -287,6 +288,14 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 
 Options, the data model and the ground-truth format are described in
 `backend/tools/ForensicGraph.DataGenerator/README.md`.
+
+### 3.10 Graph benchmark
+`backend/tools/ForensicGraph.Benchmark` times the graph queries through
+`GraphService` (no HTTP) on databases filled by the generator and writes
+`docs/benchmarks/graph-<date>.md` and `.csv`. It also runs every neighbourhood
+with `LevelWalkRepository` (BFS by levels) and checks that it returns the same
+nodes as the recursive CTE. Run it in Release; the commands, the method and the
+results are in `docs/benchmarks/README.md`.
 
 ---
 
