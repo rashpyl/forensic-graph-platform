@@ -43,6 +43,7 @@ public static class DatasetGenerator
     private const double RepeatOffendersPerPerson = 0.1;
     private const double CrewMemberNoiseShare = 0.2;
     private const double SameCityNoiseShare = 0.8;
+    private const double AssociationNoteShare = 0.6;
     private const double ParetoAlpha = 2;
     private const double MaxActivity = 8;
     private const double HotSpotMeters = 20;
@@ -408,7 +409,8 @@ public static class DatasetGenerator
                             var createdAt = firstTogether is null
                                 ? Later(a, b).AddDays(_rng.Next(1, 31))
                                 : met.Created.AddHours(_rng.Next(1, 73));
-                            recorded.Add(PersonAssociation.Create(a.Id, b.Id, type, _rng.Next(2, 6), null, Capped(createdAt)));
+                            recorded.Add(PersonAssociation.Create(
+                                a.Id, b.Id, type, _rng.Next(2, 6), AssociationNote(key, type), Capped(createdAt)));
                         }
                     }
                 }
@@ -436,12 +438,25 @@ public static class DatasetGenerator
 
                 var type = Catalog.BackgroundAssociations.Next(_rng);
                 recorded.Add(PersonAssociation.Create(
-                    a.Id, b.Id, type, _rng.Next(1, 6), null, Capped(Later(a, b).AddHours(_rng.Next(1, 24 * 30)))));
+                    a.Id, b.Id, type, _rng.Next(1, 6), AssociationNote(key, type),
+                    Capped(Later(a, b).AddHours(_rng.Next(1, 24 * 30)))));
                 noise.Add(new NoiseAssociation(key.A, key.B, type));
                 added++;
             }
 
             return (recorded, hidden, noise);
+        }
+
+        /// <summary>
+        /// A note from the templates for the type, or none. It comes from a generator seeded
+        /// with the pair, so adding notes did not change any other value of a dataset.
+        /// </summary>
+        private static string? AssociationNote((Guid A, Guid B) pair, AssociationType type)
+        {
+            var rng = new Random(BitConverter.ToInt32(pair.A.ToByteArray()) ^ BitConverter.ToInt32(pair.B.ToByteArray()));
+            return Catalog.AssociationNotes.TryGetValue(type, out var notes) && rng.Chance(AssociationNoteShare)
+                ? rng.Pick(notes)
+                : null;
         }
 
         /// <summary>Some consecutive events of a series, plus false leads between unrelated events in one city.</summary>

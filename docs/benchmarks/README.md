@@ -42,7 +42,7 @@ for spec in 1k:1000 10k:10000 50k:50000; do
   name=${spec%%:*}; events=${spec##*:}
   docker exec forensic-graph-postgres createdb -U forensic fg_bench_$name
   dotnet run -c Release --project backend/tools/ForensicGraph.DataGenerator -- \
-    --connection "${C}fg_bench_$name" --events $events --seed 42 --truth /tmp/truth-$name.json
+    --connection "${C}fg_bench_$name" --events $events --seed 42
 done
 
 # 2. Measure; writes docs/benchmarks/graph-<date>.md and .csv

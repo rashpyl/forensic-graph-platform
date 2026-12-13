@@ -50,6 +50,7 @@ public static class GeneratorRunner
         var generated = stopwatch.Elapsed;
         await DatasetWriter.WriteAsync(db, dataset, options.Wipe, cancellationToken);
         var written = stopwatch.Elapsed - generated;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(options.TruthPath))!);
         await File.WriteAllTextAsync(options.TruthPath, dataset.Truth.ToJson(), cancellationToken);
 
         var truth = dataset.Truth;

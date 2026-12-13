@@ -10,7 +10,7 @@ many points, and as labelled data for link prediction later. The same
 ```bash
 dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
   --connection "Host=localhost;Port=5433;Database=forensic_bench;Username=forensic;Password=forensic" \
-  --events 10000 --seed 42 [--wipe] [--truth ground_truth.json] [--no-officers]
+  --events 10000 --seed 42 [--wipe] [--truth path.json] [--no-officers]
 ```
 
 | Option | Meaning |
@@ -19,7 +19,7 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 | `--events` | Number of crime events, 10 to 1 000 000. |
 | `--seed` | Random seed, default `42`. |
 | `--wipe` | Empty `crime_events`, `persons`, `locations`, `event_persons`, `event_links` and `person_associations` first. Users and the audit log stay. |
-| `--truth` | Where to write the ground truth, default `ground_truth.json` in the current directory. |
+| `--truth` | Where to write the ground truth. Default `data/synthetic/ground_truth-<events>-seed<seed>.json` (with `-no-officers` when officers are left out), relative to the current directory; the folder is created if needed. |
 | `--no-officers` | Leave police officers out. Everything else (events, other people, associations, ids) stays the same as with officers. |
 
 Exit codes: `0` done, `1` the database already has events, persons or
@@ -69,6 +69,11 @@ Every pair inside a crew is really associated. 70 % of the pairs are recorded
 in `person_associations` (55 % `accomplice`, the rest `friend`,
 `phoneContact`, `family`, `businessContact`); 30 % are left out as
 `unrecorded`.
+
+60 % of recorded associations of the types `family`, `friend`,
+`phoneContact`, `accomplice` and `businessContact` get a short note from a
+template ("Siblings", "Frequent calls in phone records", …). The note depends
+only on the pair, so it does not change anything else in the dataset.
 
 About 30 % of crews with four or more members have a **late joiner**: a
 member who joins 30–120 days before the end and appears only in 2–4 events

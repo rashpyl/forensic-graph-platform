@@ -19,8 +19,16 @@ public sealed class GeneratorArgumentsTests
         var options = GeneratorArguments.Parse(["--events", "10", "--connection", "Host=x"]);
 
         Assert.Equal(
-            new GeneratorArguments("Host=x", 10, GeneratorArguments.DefaultSeed, false, GeneratorArguments.DefaultTruthPath, true),
+            new GeneratorArguments("Host=x", 10, GeneratorArguments.DefaultSeed, false, "data/synthetic/ground_truth-10-seed42.json", true),
             options);
+    }
+
+    [Fact]
+    public void Default_truth_file_names_the_dataset()
+    {
+        var options = GeneratorArguments.Parse(["--events", "500", "--seed", "7", "--no-officers", "--connection", "Host=x"]);
+
+        Assert.Equal("data/synthetic/ground_truth-500-seed7-no-officers.json", options!.TruthPath);
     }
 
     [Fact]

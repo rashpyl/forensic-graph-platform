@@ -31,8 +31,8 @@ public sealed class DatasetGeneratorTests
             Dataset.Participants.Select(p => (p.CrimeEventId, p.PersonId, p.Role)),
             again.Participants.Select(p => (p.CrimeEventId, p.PersonId, p.Role)));
         Assert.Equal(
-            Dataset.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.Confidence, a.CreatedAt)),
-            again.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.Confidence, a.CreatedAt)));
+            Dataset.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.Confidence, a.CreatedAt, a.Note)),
+            again.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.Confidence, a.CreatedAt, a.Note)));
         Assert.Equal(
             Dataset.Links.Select(l => (l.FromEventId, l.ToEventId)),
             again.Links.Select(l => (l.FromEventId, l.ToEventId)));
@@ -129,8 +129,8 @@ public sealed class DatasetGeneratorTests
             Dataset.Participants.Where(p => p.Role != EventRole.Officer).Select(p => (p.CrimeEventId, p.PersonId, p.Role)),
             without.Participants.Select(p => (p.CrimeEventId, p.PersonId, p.Role)));
         Assert.Equal(
-            Dataset.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.CreatedAt)),
-            without.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.CreatedAt)));
+            Dataset.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.CreatedAt, a.Note)),
+            without.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.CreatedAt, a.Note)));
     }
 
     [Fact]
@@ -254,6 +254,30 @@ public sealed class DatasetGeneratorTests
             .SelectMany(g => g.SelectMany(a => g.Where(b => a.PersonId.CompareTo(b.PersonId) < 0)
                 .Select(b => (a.PersonId, b.PersonId))));
         Assert.Contains(offenderPairs, pair => !SameCrew(pair.Item1, pair.Item2) && !associated.Contains(pair));
+    }
+
+    [Fact]
+    public void Associations_have_template_notes_and_some_have_none()
+    {
+        var templates = new Dictionary<AssociationType, string[]>
+        {
+            [AssociationType.Family] = ["Siblings", "Cousins"],
+            [AssociationType.Friend] = ["Known from school", "Seen together regularly"],
+            [AssociationType.PhoneContact] = ["Frequent calls in phone records"],
+            [AssociationType.Accomplice] = ["Acted together in earlier incidents"],
+            [AssociationType.BusinessContact] = ["Business dealings"],
+        };
+
+        Assert.All(Dataset.Associations, a =>
+        {
+            if (a.Note is not null) Assert.Contains(a.Note, templates[a.Type]);
+            if (!templates.ContainsKey(a.Type)) Assert.Null(a.Note);
+        });
+        Assert.Contains(Dataset.Associations, a => a.Note is null && templates.ContainsKey(a.Type));
+        foreach (var type in new[] { AssociationType.Accomplice, AssociationType.Family, AssociationType.Friend, AssociationType.PhoneContact })
+        {
+            Assert.Contains(Dataset.Associations, a => a.Type == type && a.Note is not null);
+        }
     }
 
     [Fact]

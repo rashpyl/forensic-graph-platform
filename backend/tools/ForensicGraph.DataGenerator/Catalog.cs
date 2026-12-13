@@ -99,6 +99,16 @@ internal static class Catalog
         (AssociationType.BusinessContact, 0.10), (AssociationType.Partner, 0.05),
     ]);
 
+    /// <summary>Notes on recorded associations, as an investigator would write them. Other types get none.</summary>
+    public static readonly Dictionary<AssociationType, string[]> AssociationNotes = new()
+    {
+        [AssociationType.Family] = ["Siblings", "Cousins"],
+        [AssociationType.Friend] = ["Known from school", "Seen together regularly"],
+        [AssociationType.PhoneContact] = ["Frequent calls in phone records"],
+        [AssociationType.Accomplice] = ["Acted together in earlier incidents"],
+        [AssociationType.BusinessContact] = ["Business dealings"],
+    };
+
     public static readonly WeightedPicker<EventRole> BystanderRoles = new(
     [
         (EventRole.Victim, 0.5), (EventRole.Witness, 0.3), (EventRole.Reporter, 0.2),
