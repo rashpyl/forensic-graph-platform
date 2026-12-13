@@ -127,11 +127,18 @@ are kept because they explain the design.
 
 | Variant | Result |
 |---|---|
-| `graph_edges` view with `GROUP BY` / `WHERE` inside the view | sequential scans: about 550 ms at depth 3, one variant 4.3 s |
-| Final view (plain `UNION ALL` branches, `dst_id IS NOT NULL` in the walk) | 3.5 ms from a person, 8 ms from an event, 224 ms from the worst hub (53 000 nodes) |
+| `graph_edges` view with `GROUP BY` and `WHERE` in the branches (first design) | sequential scans on every step: about 550 ms at depth 3 |
+| Without `GROUP BY`, still with `WHERE location_id IS NOT NULL` | sequential scans: 4.3 s at depth 3 from an event |
+| Final view (plain `UNION ALL` branches, `dst_id IS NOT NULL` in the walk) | index scans: 3.5 ms from a person, 8 ms from an event, 224 ms from the worst hub (53 000 nodes) |
 | Path: recursive CTE carrying the path as an array | over 20 s on hubs |
 | Path: recursive CTE with a distance per node | up to 5 s |
 | Path: bidirectional BFS in C#, one query per level (current) | 6–17 ms |
+
+PostgreSQL pushes the walk's `src_id = …` condition into the branches of a
+`UNION ALL` view only when the branches have no `WHERE` and no `GROUP BY`;
+any of them makes it scan the whole tables on every recursion step. The
+depth-3 walk from an event therefore went from 4.3 s to 8 ms once the
+branches were plain.
 
 A recursive CTE cannot remember which nodes it has already visited across
 branches, so on hubs it expands the same nodes many times. The path search

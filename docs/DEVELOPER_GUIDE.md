@@ -209,7 +209,7 @@ hostnames and get confusing preflight failures. Credentials are allowed
 - **Audit log:** every change to events, persons, assignments, links and
   accounts is recorded with user, time and old/new values, in the same
   transaction as the change. A database trigger rejects UPDATE, DELETE
-  and TRUNCATE on the log. The synthetic data generator (§3.9) writes
+  and TRUNCATE on the log. The synthetic data generator (§3.10) writes
   without the audit interceptor on purpose: a bulk load is not a user action.
 - **Hand-written SQL in migrations:** the audit trigger
   (`AuditLogAndRowVersion`) and the `graph_edges` view (`GraphEdgesView`)
@@ -264,7 +264,83 @@ update changes only the type, confidence and note via
 entry's `EntityId` is `"{personAId}/{personBId}"`; `AuditLogReader` finds it
 when filtering by either person's id.
 
-### 3.9 Synthetic data generator
+### 3.9 Graph
+The graph is not stored separately; it is read from the existing tables.
+
+**Nodes and edges.** Three node types, `event`, `person` and `location`, with
+ids `"{type}:{guid}"` (`GraphNodeRef`). Four undirected edge types:
+
+| Edge | Between | Stored in |
+|------|---------|-----------|
+| `involvedIn` | person – event | `event_persons` (one row per role) |
+| `linkedTo` | event – event | `event_links` |
+| `locatedAt` | event – location | `crime_events.location_id` |
+| `associatedWith` | person – person | `person_associations` |
+
+**The `graph_edges` view** (migration `GraphEdgesView`) lists every edge in
+both directions as `(src_type, src_id, dst_type, dst_id, edge_type)`, so a
+walk follows a single relation. Its branches are plain `UNION ALL` without
+`WHERE` or `GROUP BY`: only then does PostgreSQL push the walk's
+`src_id = …` into each table's index (depth 3 from an event on 50 000
+events: 8 ms instead of 0.5–4.3 s, see `docs/benchmarks/README.md`). As a
+result a person with two roles in one event gives two rows and events
+without coordinates give `locatedAt` rows with a NULL `dst_id`. **Every
+reader of `graph_edges`, including the future ML module, must use
+`DISTINCT` and skip NULL ids.** The view changes together with those four
+tables and is copied by hand when migrations are squashed (§3.6).
+
+**Neighbourhood** (`GraphService.GetNeighborhoodAsync`,
+`GraphRepository.WalkAsync`) is one recursive CTE:
+
+```sql
+WITH RECURSIVE walk(node_type, node_id, depth) AS (
+    SELECT 'person'::text, @start, 0
+  UNION
+    SELECT e.dst_type, e.dst_id, w.depth + 1
+    FROM walk w
+    JOIN graph_edges e ON e.src_type = w.node_type AND e.src_id = w.node_id
+    WHERE w.depth < @maxDepth AND e.dst_id IS NOT NULL
+)
+SELECT node_type, node_id, MIN(depth) AS depth
+FROM walk
+GROUP BY node_type, node_id
+ORDER BY depth, node_type, node_id
+LIMIT @limit + 1;
+```
+
+`UNION` drops repeated `(node, depth)` rows, so cycles do not multiply the
+work, and the depth bound ends the recursion. The service then loads the
+nodes' fields, the edges between the found nodes and every node's
+neighbour count, turns the roles of a person in an event into one edge and
+links A→B and B→A into one `linkedTo` edge. An edge id
+`"{type}:{source}|{target}"` does not depend on how the edge was reached, so
+the client merges responses without duplicates.
+
+**Truncation and timeout.** The walk is ordered nearest first and asks for
+one row more than `limit`; that extra row sets `truncated: true`, so a cut
+graph keeps the nearest nodes. `hiddenNeighbours` on a node counts the
+neighbours left out. Every graph query has a 5 s command timeout
+(`GraphRepository.CommandTimeout`); a timeout becomes
+`QueryTimeoutException`, which the API returns as 503 with a hint to reduce
+the depth.
+
+**Shortest path** (`GraphService.GetPathAsync`) is a bidirectional BFS in
+C#: each step extends the smaller of the two frontiers by one level with
+one `src_id = ANY(@frontier)` query (`ExpandAsync`) and skips nodes already
+visited. A recursive CTE cannot share the visited set between branches:
+the CTE variants took seconds on hubs, the BFS milliseconds (see
+`docs/benchmarks/README.md`). No path within `maxDepth` is a normal result
+with `found: false`, not a 404.
+
+**Why not a graph database.** The graph is the relational data itself,
+written through the same transactions, audit log and row versions as the
+rest of the application. At the expected size (tens of thousands of events,
+hundreds of thousands of edges) the indexed CTE answers a depth-3
+neighbourhood in milliseconds (§3.11). A second store such as Neo4j would
+need synchronisation, its own backups and its own access control without a
+measurable gain.
+
+### 3.10 Synthetic data generator
 `backend/tools/ForensicGraph.DataGenerator` fills a separate database with a
 synthetic criminal network for benchmarks and, later, link-prediction
 experiments. It builds entities with the domain factories, so the data obeys
@@ -289,7 +365,7 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 Options, the data model and the ground-truth format are described in
 `backend/tools/ForensicGraph.DataGenerator/README.md`.
 
-### 3.10 Graph benchmark
+### 3.11 Graph benchmark
 `backend/tools/ForensicGraph.Benchmark` times the graph queries through
 `GraphService` (no HTTP) on databases filled by the generator and writes
 `docs/benchmarks/graph-<date>.md` and `.csv`. It also runs every neighbourhood
@@ -302,7 +378,7 @@ results are in `docs/benchmarks/README.md`.
 ## 4. Frontend architecture
 
 Vue 3 + `<script setup>` TypeScript, Pinia for state, Vue Router for
-navigation, Leaflet for the map, Axios for HTTP.
+navigation, Leaflet for the map, Cytoscape for the graph, Axios for HTTP.
 
 ### 4.1 Layers
 - **`types/api.ts`** is the single source of truth for the wire shapes.
@@ -314,7 +390,8 @@ navigation, Leaflet for the map, Axios for HTTP.
 - **`stores/`** owns state and calls services. One store per domain area
   (`events`, `persons`, plus `ui` for cross-cutting UI flags).
 - **`composables/`** for reactive helpers reusable across views
-  (`useSeverity`, `useEventType`, `useAssociationType`, `useDateTime`).
+  (`useSeverity`, `useEventType`, `useEventRole`, `useAssociationType`,
+  `useGraphStyle`, `useDateTime`).
 - **`components/`** are dumb UIs bound to stores; they don't call axios
   directly.
 - **`views/`** are route-level entry points that compose components.
@@ -367,6 +444,38 @@ the API is served elsewhere.
 `services/apiClient.ts` sends the session cookie and adds the CSRF token to
 every state-changing request. A 401 response signs the user out and returns
 to the login page. Role checks in the UI come from `stores/auth.ts`.
+
+### 4.7 Graph page
+`views/GraphView.vue` is loaded lazily by the router, so Cytoscape and its
+fCoSE layout are downloaded only when the graph is opened.
+
+- **The URL says what is shown:** `/graph?node=person:{id}&depth=2`. The
+  map (*Show in graph*, *Show place in graph*), the persons page and
+  *Center here* in the node card only build this URL. *Open* in the node
+  card goes the other way: `/?event={id}` selects the event on the map,
+  `/persons?person={id}` expands the person's row.
+- **`stores/graph.ts`** keeps the nodes and edges by id, the centre and the
+  depth, so leaving the page and coming back shows the same picture; the
+  navbar link returns to it. `expand` merges a depth-1 neighbourhood,
+  `collapse` removes neighbours connected to nothing else on screen,
+  `findPath` merges the path and highlights it. The server's
+  `hiddenNeighbours` goes stale once responses are merged, so the store
+  keeps every node's degree and derives the hidden count from the edges on
+  screen.
+- **Limits:** a graph opens with up to 150 nodes, at most 300 are on screen
+  (`MAX_NODES`); beyond that expanding and path search show *Too many nodes
+  on screen*. Paths are looked for up to 4 edges.
+- **Overlapping requests:** every `load()` bumps a generation counter; a
+  response for a graph that has been replaced is dropped, while expansions
+  of the same graph all merge. `isLoading` counts requests in flight.
+  `loadError` replaces the graph with an error, `actionError` is a banner
+  over a graph that stays as it was.
+- **Sign-out:** `stores/auth.ts` resets the events, persons and graph stores
+  on sign-out and when the session expires, so the next user does not see
+  the previous one's data.
+- `components/GraphCanvas.vue` only mirrors the store into Cytoscape,
+  `GraphNodeCard.vue` is the side panel, and names and colours of node and
+  edge types live in `useGraphStyle`.
 
 ---
 
@@ -559,17 +668,39 @@ python3 -m http.server 8000
 
 ---
 
-## 9. Known limitations (intentional for MVP)
+## 9. Known limitations
 
-- **No authentication.** The API is open on `localhost` only. Adding
-  auth is a diploma-scope extension, not annual-project scope.
-- **No refresh tokens / audit logs / row-level security.** Same reason.
+- **No access by case.** Every signed-in user sees all events and persons;
+  roles only decide who may change data and who manages users and the
+  audit log.
+- **No encryption at rest.** The database and its backups are plain
+  PostgreSQL files; passport numbers and phones are masked for Viewers but
+  stored in clear text. Use an encrypted disk or volume.
+- **No two-factor authentication.** Sign-in is e-mail and password only
+  (§3.6).
+- **Reads are not audited.** The audit log records changes, not who viewed
+  an event, a person or the graph.
+- **Identity columns are PascalCase.** The Identity tables are renamed to
+  snake_case (`users`, `roles`, …), but their columns keep Identity's names
+  (`"PasswordHash"`, `"NormalizedEmail"`), so SQL has to quote them.
+- **The 50 m place rule is a heuristic.** The radius
+  (`Location.MatchRadiusMeters`) is a judgement call: two buildings across
+  a street may become one place, a large site may split into several
+  (§3.7).
+- **Persons page shows the first 200 persons.** Its search box filters
+  only those; the autocompletes in the event panel, the associations and
+  the graph search the whole database on the server.
+- **Map without a time filter.** `map-points` accepts `from` and `to`, but
+  the map always shows all events (at most 50 000 markers, with a warning
+  above that).
+- **Graph size.** A graph opens with at most 150 nodes and holds at most
+  300 on screen; the path search looks up to 4 steps. *Predicted links*
+  wait for the ML module.
 - **No frontend tests.** Only the type-checked build gates the frontend.
-- **CORS is single-origin.** Only `http://localhost:5173` is allowed.
+- **CORS is single-origin.** Only `http://localhost:5173` is allowed
+  (§3.5).
 - **Location race.** Two events created at the same moment, a few metres
   apart and with no location nearby, can each create their own location.
   Attaching an event to a location while the location's last other event
   is being deleted is a rare race: the database rejects the save, the user
   gets 409 Conflict and repeating the request succeeds.
-
-Any of these will be lifted later.

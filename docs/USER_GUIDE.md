@@ -14,14 +14,16 @@ If you are looking for how the app is *built*, see [`DEVELOPER_GUIDE.md`](./DEVE
 
 The Forensic Graph Platform is an interactive world map for pinning crime
 events, describing them, attaching the people involved, and manually
-recording which events you believe are connected.
+recording which events you believe are connected. The **Graph** page shows
+how events, persons and places are connected.
 
-Two pages are available from the navbar:
+Three pages are available from the navbar:
 
 | Page       | Purpose                                                       |
 |------------|---------------------------------------------------------------|
 | **Map**    | Primary workspace. All events are pins on a world map.        |
 | **Persons**| Searchable catalogue of every person known to the system.     |
+| **Graph**  | Events, persons and places as a network of connections.       |
 
 Three navbar actions are always available:
 
@@ -112,6 +114,8 @@ add and ✕ buttons and the danger zone).
 ### 4.1 Summary
 Title, severity chip, type, occurred-at (formatted `dd.mm.yyyy HH:mm`
 in your local time zone), address, coordinates, place and description.
+**Show in graph** under the title opens the event on the
+[Graph page](#6-graph-page).
 
 ### 4.2 Places
 A *place* groups events that happened at the same spot: every event with
@@ -126,6 +130,9 @@ The **Place** row of the summary shows the place's address and:
   their type, date and severity colour. Click one to open it in the panel.
 - *Only this event* — no other event has happened at this place.
 - *—* — the event has no coordinates, so it belongs to no place.
+
+**Show place in graph** opens the place with all its events on the Graph
+page.
 
 When an event moves (see [4.3](#43-editing-an-event)) it joins a place
 near its new position, and a place left without events disappears. Both
@@ -211,6 +218,7 @@ Navigate via the **Persons** link in the navbar.
 - **Click a name** (▸) to expand the row. The expanded row shows the
   person's associations and, for Analysts and Admins, **✎ Edit person**
   and the **Danger zone**. Click the name again (▾) to collapse it.
+  **Show in graph** opens the person on the Graph page.
 - **Delete person** in the danger zone removes the person after you
   confirm with **Delete**. This cascades: the person's event assignments
   and associations are removed as well.
@@ -282,7 +290,81 @@ panel and in the Persons page.
 
 ---
 
-## 6. Understanding what you see on first launch
+## 6. Graph page
+
+The Graph page draws events, persons and places as nodes and their
+connections as lines, so you can see what connects a person to an event
+or two events to each other.
+
+### Opening the graph
+- **Show in graph** under an event's title in the detail panel, or
+  **Show place in graph** in its *Place* row.
+- **Show in graph** in a person's expanded row on the Persons page.
+- **Graph** in the navbar returns to the graph you had open. The first time
+  it asks for a person to start from: type part of a name and pick one.
+
+The page address contains the start node and the depth, so you can
+bookmark it or send it to a colleague (they need their own account).
+
+### Reading the graph
+| Shape | Node |
+|-------|------|
+| Rectangle | Event, coloured by severity like the map pins |
+| Circle | Person |
+| Diamond | Place (events less than 50 m apart) |
+
+| Line | Connection |
+|------|------------|
+| Involved in | A person's roles in an event |
+| Linked to | Events marked as related (thicker) |
+| Located at | An event at a place (thin) |
+| Associated with | Persons who know each other; thicker = higher confidence |
+
+- The node the graph was opened from has a thick white outline.
+- A **+N** badge means N neighbours of the node are not on screen.
+- Click a line to see what it means: the roles, the association type and
+  confidence, or the note of a link.
+- The legend in the corner can be folded with its header.
+
+### Working with the graph
+- **Depth** (1–3): how many steps from the start node are shown.
+- **Click a node** to open its card with details and these buttons:
+  - **Expand** (or double-click the node) adds the neighbours not on screen.
+  - **Collapse** hides the neighbours that are connected only to this node.
+  - **Center here** opens the graph again from this node.
+  - **Find path to…** see below.
+  - **Open** goes to the event on the map or the person on the Persons page.
+- **Filters** in the toolbar hide node or line types; the graph itself does
+  not change. *Predicted links* will be available with the ML module.
+- **Fit** shows the whole graph, **Re-layout** arranges it again,
+  **Export PNG** saves the whole graph as a picture.
+- `Esc` closes the card or cancels picking the end of a path.
+
+### Finding a path
+1. Click the first node and then **Find path to…**.
+2. Click the second node, or search a person by name in the bar at the top
+   (they do not have to be on screen).
+3. The shortest connection of up to 4 steps is highlighted and everything
+   else is dimmed. The bar shows the number of steps; **Clear path**
+   removes the highlight.
+
+*No connection within 4 steps.* means there is none that short.
+
+### Large graphs
+- A graph opens with at most 150 nodes, the nearest ones. If more were
+  found, a banner says *The graph was cut to 150 nodes*. Lower the depth or
+  start from a more specific node.
+- At most 300 nodes fit on screen. *Too many nodes on screen* asks you to
+  collapse something or center on another node.
+- *The graph around this node is too large, reduce the depth.* means the
+  server gave up after 5 seconds.
+
+The graph only shows data. Viewers see it the same way; to change
+anything, **Open** the event or person.
+
+---
+
+## 7. Understanding what you see on first launch
 
 The app ships with **seeded demo data** in Development mode: around 50
 persons and 30 events spread across Prague, Kyiv, Lviv, and Berlin, plus
@@ -293,7 +375,7 @@ sees the same picture. If the database is empty the first `dotnet run`
 inserts the demo data automatically.
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 **"I don't see any pins."**
 - Zoom out — you may be looking at an empty region.
