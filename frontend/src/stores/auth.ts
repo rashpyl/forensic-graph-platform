@@ -6,6 +6,7 @@ import type { CurrentUserDto } from '@/types/api'
 import { useEventsStore } from './events'
 import { useGraphStore } from './graph'
 import { usePersonsStore } from './persons'
+import { useUiStore } from './ui'
 
 /**
  * The signed-in user and what they may do.
@@ -50,6 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
     useEventsStore().reset()
     usePersonsStore().reset()
     useGraphStore().reset()
+    useUiStore().resetMapView()
   }
 
   async function logout(): Promise<void> {
