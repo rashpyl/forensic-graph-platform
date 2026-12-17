@@ -5,7 +5,9 @@
 
 Every row of ``link_prediction.csv`` is one (datasets, task, group, negatives, method,
 graph variant). ``datasets`` is one database or ``pooled`` (the three seeds evaluated
-together; conclusions are drawn from these rows). Same arguments, same numbers.
+together; conclusions are drawn from these rows). ``lr_coefficients.csv`` holds the
+standardised coefficients of the logistic regression per database and task. Same
+arguments, same numbers.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from fgml.data import synthetic
-from fgml.evaluation import evaluate, pair_table
+from fgml.evaluation import classified_table, evaluate
 from fgml.graphs import Variant
 from fgml.splits import future_links, missing_links
 
@@ -27,21 +29,29 @@ MAIN = ["fg_bench_10k", "fg_ml_10k_s43", "fg_ml_10k_s44"]
 QUICK = ["fg_bench_1k"]
 SEED = 42
 
-METHODS = [("co-occurrence", "co_offend", "")] + [
-    (name, f"{column}|{variant}", str(variant)) for variant in Variant for name, column in (("CN", "cn"), ("AA", "aa"))
-]
+METHODS = (
+    [("co-occurrence", "co_offend", "")]
+    + [(name, f"{column}|{variant}", str(variant)) for variant in Variant for name, column in (("CN", "cn"), ("AA", "aa"))]
+    + [("LR", "lr", ""), ("LR (all recorded)", "lr_all", "")]
+)
 TASKS = {"missing": missing_links, "future": future_links}
 
 
 def run(databases: list[str], n_boot: int, out: Path) -> pd.DataFrame:
-    rows = []
+    rows, coefficients = [], []
     tables: dict[str, list] = {task: [] for task in TASKS}
     for database in databases:
         started = time.perf_counter()
         data = synthetic.load(database)
         for task, make in TASKS.items():
             split = make(data)
-            tables[task].append((split, pair_table(split, seed=SEED)))
+            table, models = classified_table(split, seed=SEED)
+            tables[task].append((split, table))
+            for method, model in (("LR", models["lr"]), ("LR (all recorded)", models["lr_all"])):
+                coefficients.append(
+                    {"datasets": database, "task": task, "method": method, "train_pos": model.n_pos,
+                     "train_neg": model.n_neg} | model.coefficients().to_dict()
+                )
             rows.append({"datasets": database, "task": task, "method": "invisible", "n_pos": split.invisible})
         print(f"{database}: tables in {time.perf_counter() - started:.1f} s", file=sys.stderr)
 
@@ -60,6 +70,7 @@ def run(databases: list[str], n_boot: int, out: Path) -> pd.DataFrame:
     result = pd.DataFrame(rows)
     out.mkdir(parents=True, exist_ok=True)
     result.to_csv(out / "link_prediction.csv", index=False, float_format="%.6f")
+    pd.DataFrame(coefficients).to_csv(out / "lr_coefficients.csv", index=False, float_format="%.6f")
     return result
 
 

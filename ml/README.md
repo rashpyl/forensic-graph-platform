@@ -56,7 +56,8 @@ reachable.
 ```
 
 Results go to `results/link_prediction.csv`, one row per dataset (or `pooled` = the three
-seeds together), task, group, kind of negatives, method and graph. Same arguments give
+seeds together), task, group, kind of negatives, method and graph, and to
+`results/lr_coefficients.csv` (standardised coefficients of the logistic regression). Same arguments give
 the same file byte for byte.
 
 ## Data
@@ -122,6 +123,8 @@ fgml/data/synthetic.py   database tables + ground truth -> pandas; Dataset.as_of
 fgml/graphs.py           graph variants G-assoc / G-co / G-co-offend
 fgml/candidates.py       candidate pairs (distance 2 + offender co-participation)
 fgml/scores.py           co-occurrence, CN, AA, Jaccard; explanation by common neighbours
+fgml/features.py         pair features for the classifier (without the pair's own edge)
+fgml/classifier.py       logistic regression: training on recorded links, cross-fitting
 fgml/splits.py           missing / future / late-joiner splits, random negatives
 fgml/metrics.py          ROC-AUC, AP, precision@k / recall@k, bootstrap CI
 fgml/evaluation.py       pair tables per split, evaluation of one method

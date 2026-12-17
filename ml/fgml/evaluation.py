@@ -8,9 +8,14 @@
   (outside a variant's candidates CN and AA are 0 anyway);
 * ``random``: as many random pairs of visible persons, not recorded and not positive.
 
-Columns: person_a, person_b, kind, key (random tie-break), co_offend, and per variant
+Columns: person_a, person_b, kind, key (random tie-break), co_offend, per variant
 ``cn|G-…``, ``aa|G-…``, ``jaccard|G-…`` and ``cand|G-…`` (the pair is a candidate of the
-variant). Tables of several datasets (e.g. seeds 42/43/44) can be concatenated and
+variant). :func:`classified_table` adds the probabilities of the logistic regression
+trained on the split's training data (:mod:`fgml.classifier`) and returns the models:
+``lr`` (trained on the recorded associations that would be candidates) and ``lr_all``
+(trained on all recorded associations, a negative result). Like CN and AA, which are 0
+outside their candidates, the regression only re-ranks the candidates of
+G-assoc ∪ G-co-offend (``cand|lr``, ``cand|lr_all``); other pairs get 0. Tables of several datasets (e.g. seeds 42/43/44) can be concatenated and
 evaluated together.
 """
 
@@ -22,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from fgml.candidates import candidates
+from fgml.classifier import PairClassifier, fit_and_score
 from fgml.data.synthetic import OFFENDER_ROLES
 from fgml.graphs import Pair, Variant, build, co_participation
 from fgml.metrics import KS, N_BOOT, pair_metrics, person_metrics, per_person
@@ -30,6 +36,16 @@ from fgml.splits import Split, random_pairs
 
 
 def pair_table(split: Split, variants: Iterable[Variant] = tuple(Variant), seed: int = 0) -> pd.DataFrame:
+    return _pair_table(split, tuple(variants), seed, classify=False)[0]
+
+
+def classified_table(split: Split, seed: int = 0) -> tuple[pd.DataFrame, dict[str, PairClassifier]]:
+    return _pair_table(split, tuple(Variant), seed, classify=True)
+
+
+def _pair_table(
+    split: Split, variants: tuple[Variant, ...], seed: int, classify: bool
+) -> tuple[pd.DataFrame, dict[str, PairClassifier]]:
     train = split.train
     offend = co_participation(train.participations, OFFENDER_ROLES)
     graphs = {v: build(train, v) for v in variants}
@@ -53,7 +69,20 @@ def pair_table(split: Split, variants: Iterable[Variant] = tuple(Variant), seed:
         s = s.rename(columns={c: f"{c}|{variant}" for c in ("cn", "aa", "jaccard")})
         s[f"cand|{variant}"] = [p in found[variant] for p in zip(s["person_a"], s["person_b"])]
         scored = s if scored is None else scored.merge(s.drop(columns="co_offend"), on=["person_a", "person_b"])
-    return table.merge(scored, on=["person_a", "person_b"], how="left")
+    table = table.merge(scored, on=["person_a", "person_b"], how="left")
+    models: dict[str, PairClassifier] = {}
+    if classify:
+        pool = found[Variant.ASSOC] | found[Variant.CO_OFFEND]
+        pairs = list(zip(table["person_a"], table["person_b"]))
+        inside = np.array([p in pool for p in pairs])
+        ranked = [p for p, keep in zip(pairs, inside) if keep]
+        co_any = co_participation(train.participations)
+        for column, reachable_only in (("lr", True), ("lr_all", False)):
+            scores, models[column] = fit_and_score(train, graphs, offend, co_any, pool, ranked, seed, reachable_only)
+            table[f"cand|{column}"] = inside
+            table[column] = 0.0
+            table.loc[inside, column] = scores
+    return table, models
 
 
 def evaluate(
@@ -82,8 +111,8 @@ def evaluate(
     row: dict[str, float] = {"n_pos": len(pos), "n_neg": len(neg)}
     if pos.empty:
         return row
-    variant = column.split("|")[1] if "|" in column else None
-    row["coverage"] = float(pos[f"cand|{variant}"].mean()) if variant else float("nan")
+    candidate = f"cand|{column.split('|')[1]}" if "|" in column else f"cand|{column}"
+    row["coverage"] = float(pos[candidate].mean()) if candidate in pos else float("nan")
     row["scored"] = float((pos[column] > 0).mean())
     row |= pair_metrics(pos[column].to_numpy(), neg[column].to_numpy(), n_boot, seed)
     if negatives == "hard":
