@@ -45,8 +45,19 @@ python3.12 -m venv .venv
 ```
 
 `pyproject.toml` lists the direct dependencies and `requirements.lock` pins the whole
-environment. The test that reads `fg_bench_1k` is skipped when the database is not
+environment. The tests that read `fg_bench_1k` are skipped when the database is not
 reachable.
+
+## Running the experiments
+
+```bash
+.venv/bin/python experiments/run_all.py           # 3 × 10k, 1000 resamples, ~1.5 min
+.venv/bin/python experiments/run_all.py --quick   # fg_bench_1k, 100 resamples, ~2 s
+```
+
+Results go to `results/link_prediction.csv`, one row per dataset (or `pooled` = the three
+seeds together), task, group, kind of negatives, method and graph. Same arguments give
+the same file byte for byte.
 
 ## Data
 
@@ -108,6 +119,13 @@ ignore the full matrix.
 
 ```
 fgml/data/synthetic.py   database tables + ground truth -> pandas; Dataset.as_of(T)
+fgml/graphs.py           graph variants G-assoc / G-co / G-co-offend
+fgml/candidates.py       candidate pairs (distance 2 + offender co-participation)
+fgml/scores.py           co-occurrence, CN, AA, Jaccard; explanation by common neighbours
+fgml/splits.py           missing / future / late-joiner splits, random negatives
+fgml/metrics.py          ROC-AUC, AP, precision@k / recall@k, bootstrap CI
+fgml/evaluation.py       pair tables per split, evaluation of one method
+experiments/run_all.py   all experiments -> results/link_prediction.csv
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```
