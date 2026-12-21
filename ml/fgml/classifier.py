@@ -29,7 +29,7 @@ a coefficient is the change of the log-odds for one standard deviation of the fe
 from __future__ import annotations
 
 import zlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import networkx as nx
@@ -48,33 +48,40 @@ FOLDS = 5
 LOG_FEATURES = [f for f in FEATURES if not f.startswith("jaccard") and f != "same_city"]
 
 
-def _log_counts(frame: pd.DataFrame) -> pd.DataFrame:
+def _log_counts(frame: pd.DataFrame, columns: Sequence[str]) -> pd.DataFrame:
     out = frame.copy()
-    out[LOG_FEATURES] = np.log1p(out[LOG_FEATURES])
+    out[list(columns)] = np.log1p(out[list(columns)])
     return out
 
 
 @dataclass
 class PairClassifier:
     model: object
+    columns: list[str]
     n_pos: int
     n_neg: int
 
     def score(self, features: pd.DataFrame) -> np.ndarray:
-        return self.model.predict_proba(features[FEATURES])[:, 1]
+        return self.model.predict_proba(features[self.columns])[:, 1]
 
     def coefficients(self) -> pd.Series:
-        return pd.Series(self.model[-1].coef_[0], index=FEATURES)
+        return pd.Series(self.model[-1].coef_[0], index=self.columns)
 
 
-def fit(features: pd.DataFrame, labels: np.ndarray) -> PairClassifier:
+def fit(
+    features: pd.DataFrame,
+    labels: np.ndarray,
+    columns: Sequence[str] = FEATURES,
+    log_columns: Sequence[str] = LOG_FEATURES,
+) -> PairClassifier:
+    """``log1p`` of ``log_columns``, standardisation, logistic regression."""
     model = make_pipeline(
-        FunctionTransformer(_log_counts),
+        FunctionTransformer(_log_counts, kw_args={"columns": list(log_columns)}),
         StandardScaler(),
         LogisticRegression(alpha=1.0, max_iter=2000),
     )
-    model.fit(features[FEATURES], labels)
-    return PairClassifier(model, int(labels.sum()), int((~labels).sum()))
+    model.fit(features[list(columns)], labels)
+    return PairClassifier(model, list(columns), int(labels.sum()), int((~labels).sum()))
 
 
 def training_pairs(recorded: Iterable[Pair], pool: Iterable[Pair], seed: int) -> tuple[list[Pair], np.ndarray]:
@@ -111,14 +118,28 @@ def fit_and_score(
         recorded_x = pair_features(train, graphs, offend, co_any, recorded)
         reachable = (recorded_x["cn|G-assoc"] > 0) | (recorded_x["cn|G-co-offend"] > 0) | (recorded_x["co_offend"] > 0)
         recorded = [p for p, keep in zip(recorded, reachable) if keep]
-    train_pairs, labels = training_pairs(recorded, pool, seed)
-    train_x = pair_features(train, graphs, offend, co_any, train_pairs)
+    return cross_fit(recorded, pool, pairs, lambda ps: pair_features(train, graphs, offend, co_any, ps), seed)
+
+
+def cross_fit(
+    positives: Iterable[Pair],
+    pool: Iterable[Pair],
+    pairs: list[Pair],
+    featurize: Callable[[list[Pair]], pd.DataFrame],
+    seed: int = 0,
+    columns: Sequence[str] = FEATURES,
+    log_columns: Sequence[str] = LOG_FEATURES,
+) -> tuple[np.ndarray, PairClassifier]:
+    """Cross-fitted probabilities of ``pairs`` (see the module text) and the full model."""
+    train_pairs, labels = training_pairs(positives, pool, seed)
+    train_x = featurize(train_pairs)
     train_fold = fold_of(train_pairs)
-    x = pair_features(train, graphs, offend, co_any, pairs)
+    x = featurize(pairs)
     fold = fold_of(pairs)
 
     scores = np.empty(len(pairs))
     for k in range(FOLDS):
         keep = labels | (train_fold != k)
-        scores[fold == k] = fit(train_x[keep], labels[keep]).score(x[fold == k])
-    return scores, fit(train_x, labels)
+        if (fold == k).any():
+            scores[fold == k] = fit(train_x[keep], labels[keep], columns, log_columns).score(x[fold == k])
+    return scores, fit(train_x, labels, columns, log_columns)

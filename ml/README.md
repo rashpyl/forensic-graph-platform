@@ -27,6 +27,10 @@ associations recorded by analysts (`person_associations`). Two tasks:
 - **CAVIAR future links.** Sliding window: graph = phases 1..t, positives = pairs
   first linked in phase t+1 whose two persons both appear in 1..t; t = 3..10. Phases
   are small, so the results are pooled over all windows, with bootstrap intervals.
+  Pairs with a newcomer of phase t+1 are counted as invisible; pairs first linked later
+  than t+1 are negatives of window t. Methods: CN, AA, Jaccard, PA and a *reduced* logistic
+  regression (structural features and call counts only: CAVIAR has no roles, places
+  or times, and co-occurrence does not apply).
 - Only pairs whose two persons are in the training graph are evaluated. The number of
   pairs left out this way is reported.
 - Recorded associations are the observed graph, never test labels. Noise associations
@@ -57,8 +61,10 @@ reachable.
 
 Results go to `results/link_prediction.csv`, one row per dataset (or `pooled` = the three
 seeds together), task, group, kind of negatives, method and graph, and to
-`results/lr_coefficients.csv` (standardised coefficients of the logistic regression). Same arguments give
-the same file byte for byte.
+`results/lr_coefficients.csv` (standardised coefficients of the logistic regression).
+If the CAVIAR files are present, the same run writes `results/caviar.csv` (rows per
+window `t3`…`t10` and `pooled`), `results/caviar_windows.csv` (window sizes) and
+`results/caviar_coefficients.csv`. Same arguments give the same files byte for byte.
 
 ## Data
 
@@ -110,25 +116,29 @@ two months each; arcs are intercepted calls (directed, weighted by the number of
   `Caviar_v2/` are not needed).
 
 **Data limitation.** The CSV files are identical to the UCINET binaries, but the sum of
-the 11 phase matrices does not equal the full matrix `CAVIAR_FULL`: 3 600 calls vs
-3 546, 196 directed cells differ. As undirected pairs, 29 appear only in the phases and
-20 only in the full matrix (nearly all with 1–2 calls); actors 57, 60 and 110 appear
-only in the full matrix. The experiments use the 11 phases as the source of truth and
-ignore the full matrix.
+the 11 phase matrices does not equal the full matrix `CAVIAR_FULL`: 3 612 calls vs
+3 546, 196 directed cells differ. As undirected pairs, 185 are in both, 29 appear only
+in the phases and 20 only in the full matrix (39 of these 49 with 1–2 calls); actors 57,
+60 and 110 appear only in the full matrix. Phase 7 lists actor 9 twice; the second copy
+only receives one call from actor 3, who also calls the first copy, so the two are
+merged. The experiments use the 11 phases as the source of truth and ignore the full
+matrix.
 
 ## Layout
 
 ```
 fgml/data/synthetic.py   database tables + ground truth -> pandas; Dataset.as_of(T)
+fgml/data/caviar.py      CAVIAR phases -> undirected graphs with call counts
+fgml/caviar_eval.py      CAVIAR sliding windows, pair tables, reduced logistic regression
 fgml/graphs.py           graph variants G-assoc / G-co / G-co-offend
 fgml/candidates.py       candidate pairs (distance 2 + offender co-participation)
-fgml/scores.py           co-occurrence, CN, AA, Jaccard; explanation by common neighbours
+fgml/scores.py           co-occurrence, CN, AA, Jaccard, PA; explanation by common neighbours
 fgml/features.py         pair features for the classifier (without the pair's own edge)
 fgml/classifier.py       logistic regression: training on recorded links, cross-fitting
 fgml/splits.py           missing / future / late-joiner splits, random negatives
 fgml/metrics.py          ROC-AUC, AP, precision@k / recall@k, bootstrap CI
 fgml/evaluation.py       pair tables per split, evaluation of one method
-experiments/run_all.py   all experiments -> results/link_prediction.csv
+experiments/run_all.py   all experiments -> results/*.csv
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```

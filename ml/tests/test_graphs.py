@@ -48,9 +48,9 @@ def test_scores_on_a_small_graph():
 
     rows = score(graph, [("a", "d"), ("b", "e"), ("a", "e")], {("a", "e"): 2}).set_index(["person_a", "person_b"])
 
-    assert rows.loc[("a", "d")].tolist() == pytest.approx([0, 2, 2 / math.log(3), 2 / 3])
-    assert rows.loc[("b", "e")].tolist() == pytest.approx([0, 1, 1 / math.log(3), 1 / 3])
-    assert rows.loc[("a", "e")].tolist() == pytest.approx([2, 0, 0, 0])
+    assert rows.loc[("a", "d")].tolist() == pytest.approx([0, 2, 2 / math.log(3), 2 / 3, 2 * 3])
+    assert rows.loc[("b", "e")].tolist() == pytest.approx([0, 1, 1 / math.log(3), 1 / 3, 3 * 1])
+    assert rows.loc[("a", "e")].tolist() == pytest.approx([2, 0, 0, 0, 2 * 1])
 
 
 def test_explain_ranks_rare_neighbours_first():

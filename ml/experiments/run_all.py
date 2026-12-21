@@ -6,7 +6,11 @@
 Every row of ``link_prediction.csv`` is one (datasets, task, group, negatives, method,
 graph variant). ``datasets`` is one database or ``pooled`` (the three seeds evaluated
 together; conclusions are drawn from these rows). ``lr_coefficients.csv`` holds the
-standardised coefficients of the logistic regression per database and task. Same
+standardised coefficients of the logistic regression per database and task.
+
+CAVIAR (future links, windows t = 3..10, see :mod:`fgml.caviar_eval`) is evaluated if
+its files are in ``data/caviar``: ``caviar.csv`` (rows per window ``t3``…``t10`` and
+``pooled``), ``caviar_windows.csv`` (sizes) and ``caviar_coefficients.csv``. Same
 arguments, same numbers.
 """
 
@@ -19,7 +23,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from fgml.data import synthetic
+from fgml import caviar_eval
+from fgml.data import caviar, synthetic
 from fgml.evaluation import classified_table, evaluate
 from fgml.graphs import Variant
 from fgml.splits import future_links, missing_links
@@ -31,10 +36,12 @@ SEED = 42
 
 METHODS = (
     [("co-occurrence", "co_offend", "")]
-    + [(name, f"{column}|{variant}", str(variant)) for variant in Variant for name, column in (("CN", "cn"), ("AA", "aa"))]
+    + [(name, f"{column}|{variant}", str(variant)) for variant in Variant for name, column in (("CN", "cn"), ("AA", "aa"), ("PA", "pa"))]
     + [("LR", "lr", ""), ("LR (all recorded)", "lr_all", "")]
 )
 TASKS = {"missing": missing_links, "future": future_links}
+CAVIAR_METHODS = [(name, f"{column}|{caviar_eval.VARIANT}") for name, column in
+                  (("CN", "cn"), ("AA", "aa"), ("Jaccard", "jaccard"), ("PA", "pa"))] + [("LR", "lr"), ("LR (no calls)", "lr_nocalls")]
 
 
 def run(databases: list[str], n_boot: int, out: Path) -> pd.DataFrame:
@@ -74,6 +81,33 @@ def run(databases: list[str], n_boot: int, out: Path) -> pd.DataFrame:
     return result
 
 
+def run_caviar(n_boot: int, out: Path) -> pd.DataFrame:
+    tables, sizes, coefficients = [], [], []
+    for w in caviar_eval.windows(caviar.load()):
+        table, models = caviar_eval.pair_table(w, seed=SEED)
+        tables.append((w, table))
+        sizes.append(caviar_eval.stats(w, table))
+        for method, column in (("LR", "lr"), ("LR (no calls)", "lr_nocalls")):
+            model = models[column]
+            coefficients.append({"t": w.t, "method": method, "train_pos": model.n_pos, "train_neg": model.n_neg}
+                                | model.coefficients().to_dict())
+
+    rows = []
+    sets = [(f"t{w.t}", [(w, table)]) for w, table in tables] + [("pooled", tables)]
+    for name, chosen in sets:
+        for negatives in ("hard", "random"):
+            for method, column in CAVIAR_METHODS:
+                row = evaluate(chosen, "all", column, negatives, n_boot=n_boot, seed=SEED)
+                rows.append({"windows": name, "negatives": negatives, "method": method} | row)
+
+    result = pd.DataFrame(rows)
+    out.mkdir(parents=True, exist_ok=True)
+    result.to_csv(out / "caviar.csv", index=False, float_format="%.6f")
+    pd.DataFrame(sizes).to_csv(out / "caviar_windows.csv", index=False, float_format="%.6f")
+    pd.DataFrame(coefficients).to_csv(out / "caviar_coefficients.csv", index=False, float_format="%.6f")
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--quick", action="store_true", help="fg_bench_1k only, 100 resamples")
@@ -84,6 +118,10 @@ def main() -> None:
     databases = args.databases or (QUICK if args.quick else MAIN)
     n_boot = args.n_boot or (100 if args.quick else 1000)
     run(databases, n_boot, args.out)
+    if caviar.DATA_DIR.is_dir():
+        run_caviar(n_boot, args.out)
+    else:
+        print(f"CAVIAR skipped: {caviar.DATA_DIR} not found", file=sys.stderr)
 
 
 if __name__ == "__main__":

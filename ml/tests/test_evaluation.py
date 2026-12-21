@@ -171,5 +171,5 @@ def test_run_all_quick_gives_identical_csv(tmp_path):
         subprocess.run([sys.executable, str(script), "--quick", "--n-boot", "20", "--out", str(tmp_path / name)],
                        check=True, capture_output=True)
 
-    first, second = ((tmp_path / name / "link_prediction.csv").read_bytes() for name in ("a", "b"))
-    assert first == second
+    for csv in sorted(p.name for p in (tmp_path / "a").glob("*.csv")):
+        assert (tmp_path / "a" / csv).read_bytes() == (tmp_path / "b" / csv).read_bytes(), csv

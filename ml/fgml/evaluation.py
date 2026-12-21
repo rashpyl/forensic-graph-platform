@@ -9,8 +9,8 @@
 * ``random``: as many random pairs of visible persons, not recorded and not positive.
 
 Columns: person_a, person_b, kind, key (random tie-break), co_offend, per variant
-``cn|G-…``, ``aa|G-…``, ``jaccard|G-…`` and ``cand|G-…`` (the pair is a candidate of the
-variant). :func:`classified_table` adds the probabilities of the logistic regression
+``cn|G-…``, ``aa|G-…``, ``jaccard|G-…``, ``pa|G-…`` (0 outside the variant's candidates)
+and ``cand|G-…`` (the pair is a candidate of the variant). :func:`classified_table` adds the probabilities of the logistic regression
 trained on the split's training data (:mod:`fgml.classifier`) and returns the models:
 ``lr`` (trained on the recorded associations that would be candidates) and ``lr_all``
 (trained on all recorded associations, a negative result). Like CN and AA, which are 0
@@ -66,8 +66,9 @@ def _pair_table(
     scored = None
     for variant, graph in graphs.items():
         s = score(graph, unique, offend)
-        s = s.rename(columns={c: f"{c}|{variant}" for c in ("cn", "aa", "jaccard")})
+        s = s.rename(columns={c: f"{c}|{variant}" for c in ("cn", "aa", "jaccard", "pa")})
         s[f"cand|{variant}"] = [p in found[variant] for p in zip(s["person_a"], s["person_b"])]
+        s[f"pa|{variant}"] = s[f"pa|{variant}"].where(s[f"cand|{variant}"], 0)
         scored = s if scored is None else scored.merge(s.drop(columns="co_offend"), on=["person_a", "person_b"])
     table = table.merge(scored, on=["person_a", "person_b"], how="left")
     models: dict[str, PairClassifier] = {}
