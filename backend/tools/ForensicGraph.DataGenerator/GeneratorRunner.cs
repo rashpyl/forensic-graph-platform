@@ -46,7 +46,7 @@ public static class GeneratorRunner
         }
 
         var stopwatch = Stopwatch.StartNew();
-        var dataset = DatasetGenerator.Generate(options.Events, options.Seed, options.Officers);
+        var dataset = DatasetGenerator.Generate(options.Events, options.Seed, options.Officers, options.RecordedShare);
         var generated = stopwatch.Elapsed;
         await DatasetWriter.WriteAsync(db, dataset, options.Wipe, cancellationToken);
         var written = stopwatch.Elapsed - generated;

@@ -10,7 +10,7 @@ many points, and as labelled data for link prediction later. The same
 ```bash
 dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
   --connection "Host=localhost;Port=5433;Database=forensic_bench;Username=forensic;Password=forensic" \
-  --events 10000 --seed 42 [--wipe] [--truth path.json] [--no-officers]
+  --events 10000 --seed 42 [--wipe] [--truth path.json] [--no-officers] [--recorded-share 0.7]
 ```
 
 | Option | Meaning |
@@ -21,6 +21,7 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 | `--wipe` | Empty `crime_events`, `persons`, `locations`, `event_persons`, `event_links` and `person_associations` first. Users and the audit log stay. |
 | `--truth` | Where to write the ground truth. Default `data/synthetic/ground_truth-<events>-seed<seed>.json` (with `-no-officers` when officers are left out), relative to the current directory; the folder is created if needed. |
 | `--no-officers` | Leave police officers out. Everything else (events, other people, associations, ids) stays the same as with officers. |
+| `--recorded-share` | Share of crew associations that are recorded, 0 to 1, default `0.7`. Only for sensitivity experiments; everything except which crew associations are recorded stays the same, and the truth file gets the suffix `-recorded<share>`. |
 
 Exit codes: `0` done, `1` the database already has events, persons or
 locations and `--wipe` was not given, `2` invalid options.
@@ -70,6 +71,14 @@ in `person_associations` (55 % `accomplice`, the rest `friend`,
 `phoneContact`, `family`, `businessContact`); 30 % are left out as
 `unrecorded`.
 
+`--recorded-share` changes the 70 %. One random draw per pair decides for every
+share, and the values of an association recorded by default (date, confidence)
+come from the same place whatever the share, so a lower share records a
+subset of the associations recorded at a higher one and leaves the rest of the
+dataset unchanged: events, persons, participants, noise and links are the same.
+At the default share the output is byte for byte what it was before the option
+existed.
+
 60 % of recorded associations of the types `family`, `friend`,
 `phoneContact`, `accomplice` and `businessContact` get a short note from a
 template ("Siblings", "Frequent calls in phone records", …). The note depends
@@ -112,7 +121,8 @@ So that "has an association" does not simply mean "same crew":
   ],
   "noiseAssociations": [ { "personAId": "…", "personBId": "…", "type": "friend" } ],  // recorded, not crew
   "series": [ { "id": 1, "crewId": 1, "eventType": "burglary", "events": [ "…" ] } ],
-  "officers": [ "…" ]                         // empty with --no-officers
+  "officers": [ "…" ],                        // empty with --no-officers
+  "recordedShare": 0.3                        // only when --recorded-share is not 0.7
 }
 ```
 

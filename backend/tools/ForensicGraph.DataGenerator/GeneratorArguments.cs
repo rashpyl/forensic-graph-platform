@@ -12,7 +12,8 @@ public sealed record GeneratorArguments(
     int Seed,
     bool Wipe,
     string TruthPath,
-    bool Officers)
+    bool Officers,
+    double RecordedShare = DatasetGenerator.DefaultRecordedShare)
 {
     public const int MinEvents = 10;
     public const int MaxEvents = 1_000_000;
@@ -30,6 +31,8 @@ public sealed record GeneratorArguments(
           --truth <path>         where to write the ground truth, default
                                  data/synthetic/ground_truth-<events>-seed<seed>.json
           --no-officers          leave police officers out of the events
+          --recorded-share <x>   share of crew associations that are recorded, 0 to 1,
+                                 default 0.7; only for sensitivity experiments
           --help                 show this text
         """;
 
@@ -42,6 +45,7 @@ public sealed record GeneratorArguments(
         var wipe = false;
         string? truthPath = null;
         var officers = true;
+        var recordedShare = DatasetGenerator.DefaultRecordedShare;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -67,6 +71,9 @@ public sealed record GeneratorArguments(
                 case "--truth":
                     truthPath = Value(args, ref i);
                     break;
+                case "--recorded-share":
+                    recordedShare = Share(args, ref i);
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
@@ -88,12 +95,24 @@ public sealed record GeneratorArguments(
         }
 
         return new GeneratorArguments(
-            connection, count, seed, wipe, truthPath ?? DefaultTruthPath(count, seed, officers), officers);
+            connection,
+            count,
+            seed,
+            wipe,
+            truthPath ?? DefaultTruthPath(count, seed, officers, recordedShare),
+            officers,
+            recordedShare);
     }
 
     /// <summary>One file per dataset, so generating another size does not overwrite it.</summary>
-    public static string DefaultTruthPath(int events, int seed, bool officers) =>
-        $"{DefaultTruthDirectory}/ground_truth-{events}-seed{seed}{(officers ? "" : "-no-officers")}.json";
+    public static string DefaultTruthPath(
+        int events, int seed, bool officers, double recordedShare = DatasetGenerator.DefaultRecordedShare)
+    {
+        var share = recordedShare == DatasetGenerator.DefaultRecordedShare
+            ? ""
+            : "-recorded" + recordedShare.ToString("0.##", CultureInfo.InvariantCulture);
+        return $"{DefaultTruthDirectory}/ground_truth-{events}-seed{seed}{(officers ? "" : "-no-officers")}{share}.json";
+    }
 
     private static string Value(IReadOnlyList<string> args, ref int i)
     {
@@ -104,6 +123,16 @@ public sealed record GeneratorArguments(
 
         i++;
         return args[i];
+    }
+
+    private static double Share(IReadOnlyList<string> args, ref int i)
+    {
+        var option = args[i];
+        var text = Value(args, ref i);
+        return double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var share)
+            && share is >= 0 and <= 1
+            ? share
+            : throw new ArgumentException($"{option} must be a number from 0 to 1, e.g. 0.5.");
     }
 
     private static int Number(IReadOnlyList<string> args, ref int i)

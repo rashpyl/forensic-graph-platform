@@ -133,6 +133,60 @@ public sealed class DatasetGeneratorTests
             without.Associations.Select(a => (a.PersonAId, a.PersonBId, a.Type, a.CreatedAt, a.Note)));
     }
 
+    /// <summary>
+    /// A lower recorded share hides more crew associations and changes nothing else: the
+    /// sensitivity experiment compares datasets that differ only in what was recorded.
+    /// </summary>
+    [Fact]
+    public void A_lower_recorded_share_only_hides_more_crew_associations()
+    {
+        var lower = DatasetGenerator.Generate(EventCount, Seed, recordedShare: 0.3);
+
+        Assert.Equal(EventRows(Dataset), EventRows(lower));
+        Assert.Equal(
+            Dataset.Persons.Select(p => (p.Id, p.FirstName, p.LastName, p.CreatedAt)),
+            lower.Persons.Select(p => (p.Id, p.FirstName, p.LastName, p.CreatedAt)));
+        Assert.Equal(
+            Dataset.Participants.Select(p => (p.CrimeEventId, p.PersonId, p.Role)),
+            lower.Participants.Select(p => (p.CrimeEventId, p.PersonId, p.Role)));
+        Assert.Equal(
+            Dataset.Links.Select(l => (l.FromEventId, l.ToEventId, l.CreatedAt)),
+            lower.Links.Select(l => (l.FromEventId, l.ToEventId, l.CreatedAt)));
+        Assert.Equal(Dataset.Truth.NoiseAssociations, lower.Truth.NoiseAssociations);
+        Assert.Equal(0.3, lower.Truth.RecordedShare);
+        Assert.Null(Dataset.Truth.RecordedShare);
+
+        var before = Dataset.Associations.ToDictionary(a => (a.PersonAId, a.PersonBId));
+        var after = lower.Associations.ToDictionary(a => (a.PersonAId, a.PersonBId));
+        Assert.True(after.Count < before.Count);
+        Assert.All(after, kv =>
+        {
+            // Every association still recorded is the same one as by default.
+            var original = before[kv.Key];
+            Assert.Equal(
+                (original.Type, original.Confidence, original.Note, original.CreatedAt),
+                (kv.Value.Type, kv.Value.Confidence, kv.Value.Note, kv.Value.CreatedAt));
+        });
+
+        var hiddenBefore = Dataset.Truth.HiddenAssociations.Select(h => (h.PersonAId, h.PersonBId)).ToHashSet();
+        var hiddenAfter = lower.Truth.HiddenAssociations.Select(h => (h.PersonAId, h.PersonBId)).ToHashSet();
+        Assert.Superset(hiddenBefore, hiddenAfter);
+        Assert.All(before.Keys.Except(after.Keys), pair => Assert.Contains(pair, hiddenAfter));
+
+        var crewRecorded = (double)lower.Associations.Count - lower.Truth.NoiseAssociations.Count;
+        var crewPairs = crewRecorded + lower.Truth.HiddenAssociations.Count(h => h.Reason == HiddenReason.Unrecorded);
+        Assert.InRange(crewRecorded / crewPairs, 0.25, 0.35);
+    }
+
+    [Fact]
+    public void Recorded_share_one_hides_only_late_joiners()
+    {
+        var all = DatasetGenerator.Generate(EventCount, Seed, recordedShare: 1);
+
+        Assert.All(all.Truth.HiddenAssociations, h => Assert.Equal(HiddenReason.LateJoiner, h.Reason));
+        Assert.Equal(Dataset.Truth.NoiseAssociations, all.Truth.NoiseAssociations);
+    }
+
     [Fact]
     public void Every_event_is_within_50_m_of_its_location()
     {

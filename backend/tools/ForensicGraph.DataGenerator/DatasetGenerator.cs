@@ -10,7 +10,8 @@ namespace ForensicGraph.DataGenerator;
 /// only on the event count and the seed.
 /// <list type="bullet">
 /// <item>Crews of 3–8 people commit ~60 % of the events together; how active a crew is follows a power law.</item>
-/// <item>Associations inside a crew are recorded, except ~30 % (<see cref="HiddenReason.Unrecorded"/>) and every
+/// <item>Associations inside a crew are recorded, except ~30 % (<see cref="HiddenReason.Unrecorded"/>; the share is
+/// <see cref="DefaultRecordedShare"/> and can be lowered for sensitivity experiments) and every
 /// association of a late joiner (<see cref="HiddenReason.LateJoiner"/>), who appears only in the last 30–120 days.</item>
 /// <item>Noise: associations between people outside crews (and some between a crew member and an outsider),
 /// a second offender in some independent events, an outsider in some crew events, links between unrelated events.</item>
@@ -29,7 +30,10 @@ public static class DatasetGenerator
     private const int EventsPerCrew = 40;
     private const double CrewEventShare = 0.6;
     private const double LateJoinerShare = 0.3;
-    private const double UnrecordedShare = 0.3;
+
+    /// <summary>Share of crew associations (apart from late joiners') that are recorded by default.</summary>
+    public const double DefaultRecordedShare = 0.7;
+    private const double DefaultUnrecordedShare = 0.3;
     private const double SeriesShare = 0.5;
     private const double SeriesLinkShare = 0.5;
     private const double PreferredTypeShare = 0.7;
@@ -58,15 +62,28 @@ public static class DatasetGenerator
     /// Whether police officers take part in events. Leaving them out changes nothing else
     /// in the dataset.
     /// </param>
-    public static SyntheticDataset Generate(int eventCount, int seed, bool officers = true)
+    /// <param name="recordedShare">
+    /// Share of crew associations (apart from late joiners') that are recorded; the rest are
+    /// hidden as <see cref="HiddenReason.Unrecorded"/>. Changing it changes only which crew
+    /// associations are recorded: events, persons, noise and links stay the same. A lower
+    /// share records a subset of the associations recorded at a higher one.
+    /// </param>
+    public static SyntheticDataset Generate(
+        int eventCount, int seed, bool officers = true, double recordedShare = DefaultRecordedShare)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(eventCount, GeneratorArguments.MinEvents);
-        return new Builder(eventCount, seed, officers).Build();
+        ArgumentOutOfRangeException.ThrowIfNegative(recordedShare);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(recordedShare, 1);
+        return new Builder(eventCount, seed, officers, recordedShare).Build();
     }
 
-    private sealed class Builder(int eventCount, int seed, bool officers)
+    private sealed class Builder(int eventCount, int seed, bool officers, double recordedShare)
     {
         private readonly Random _rng = new(seed);
+
+        /// <summary>A crew pair is left unrecorded when its draw is below this value.</summary>
+        private double UnrecordedThreshold =>
+            recordedShare == DefaultRecordedShare ? DefaultUnrecordedShare : 1 - recordedShare;
         private readonly List<Draft> _drafts = new();
         private readonly List<Crew> _crews = new();
         private readonly List<SeriesPlan> _series = new();
@@ -344,7 +361,8 @@ public static class DatasetGenerator
                 hidden,
                 noise,
                 _series.Select(s => new SeriesTruth(s.Id, s.Crew.Id, s.Type, s.Events.Select(e => e.Id).ToList())).ToList(),
-                seen.Where(s => s.Kind == SlotKind.Officer).Select(s => s.Id).ToList());
+                seen.Where(s => s.Kind == SlotKind.Officer).Select(s => s.Id).ToList(),
+                recordedShare == DefaultRecordedShare ? null : recordedShare);
 
             return new SyntheticDataset(persons, locations.All, events, participants, CreateLinks(), associations, truth);
         }
@@ -400,17 +418,32 @@ public static class DatasetGenerator
                         {
                             hidden.Add(new HiddenAssociation(key.A, key.B, crew.Id, type, HiddenReason.LateJoiner, firstTogether));
                         }
-                        else if (_rng.Chance(UnrecordedShare))
-                        {
-                            hidden.Add(new HiddenAssociation(key.A, key.B, crew.Id, type, HiddenReason.Unrecorded, firstTogether));
-                        }
                         else
                         {
-                            var createdAt = firstTogether is null
-                                ? Later(a, b).AddDays(_rng.Next(1, 31))
-                                : met.Created.AddHours(_rng.Next(1, 73));
-                            recorded.Add(PersonAssociation.Create(
-                                a.Id, b.Id, type, _rng.Next(2, 6), AssociationNote(key, type), Capped(createdAt)));
+                            // One draw decides for every share, so a lower share hides a superset of
+                            // the pairs hidden by default. The values of a recorded association come from
+                            // the main generator exactly when the default share records it; otherwise from
+                            // a generator seeded with the pair. The main random sequence is therefore the
+                            // same for every share, and nothing generated later changes.
+                            var draw = _rng.NextDouble();
+                            var recordedByDefault = draw >= DefaultUnrecordedShare;
+                            var isRecorded = draw >= UnrecordedThreshold;
+                            if (recordedByDefault || isRecorded)
+                            {
+                                var values = recordedByDefault ? _rng : PairRandom(key);
+                                var createdAt = firstTogether is null
+                                    ? Later(a, b).AddDays(values.Next(1, 31))
+                                    : met.Created.AddHours(values.Next(1, 73));
+                                var confidence = values.Next(2, 6);
+                                if (isRecorded)
+                                {
+                                    recorded.Add(PersonAssociation.Create(
+                                        a.Id, b.Id, type, confidence, AssociationNote(key, type), Capped(createdAt)));
+                                    continue;
+                                }
+                            }
+
+                            hidden.Add(new HiddenAssociation(key.A, key.B, crew.Id, type, HiddenReason.Unrecorded, firstTogether));
                         }
                     }
                 }
@@ -451,6 +484,13 @@ public static class DatasetGenerator
         /// A note from the templates for the type, or none. It comes from a generator seeded
         /// with the pair, so adding notes did not change any other value of a dataset.
         /// </summary>
+        /// <summary>
+        /// A generator seeded with the pair, for values that must not use the main sequence
+        /// (see <see cref="CreateAssociations"/>).
+        /// </summary>
+        private static Random PairRandom((Guid A, Guid B) pair) =>
+            new(BitConverter.ToInt32(pair.A.ToByteArray()) ^ BitConverter.ToInt32(pair.B.ToByteArray()) ^ 0x5EED);
+
         private static string? AssociationNote((Guid A, Guid B) pair, AssociationType type)
         {
             var rng = new Random(BitConverter.ToInt32(pair.A.ToByteArray()) ^ BitConverter.ToInt32(pair.B.ToByteArray()));
