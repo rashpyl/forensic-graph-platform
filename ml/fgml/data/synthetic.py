@@ -38,6 +38,10 @@ DATASETS: dict[str, str] = {
     "fg_ml_10k_s43": "ground_truth-10000-seed43.json",
     "fg_ml_10k_s44": "ground_truth-10000-seed44.json",
     "fg_ml_10k_s42_nooff": "ground_truth-10000-seed42-no-officers.json",
+    # Sensitivity: seed 42 with a lower share of recorded crew associations (default 0.7).
+    "fg_ml_10k_rs05": "ground_truth-10000-seed42-recorded0.5.json",
+    "fg_ml_10k_rs03": "ground_truth-10000-seed42-recorded0.3.json",
+    "fg_ml_10k_rs01": "ground_truth-10000-seed42-recorded0.1.json",
 }
 
 

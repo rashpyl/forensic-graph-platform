@@ -59,6 +59,18 @@ reachable.
 .venv/bin/python experiments/run_all.py --quick   # fg_bench_1k, 100 resamples, ~2 s
 ```
 
+Sensitivity to the share of recorded crew associations, and the comparison of the
+graphs' structure with CAVIAR:
+
+```bash
+.venv/bin/python experiments/sensitivity.py       # 4 × 10k, 1000 resamples, ~3 min
+```
+
+It writes `results/sensitivity.csv` (one row per share, task, group and method, hard
+negatives), `results/structure.csv` (nodes, degrees, clustering and components of the
+non-isolated part of each person graph, and of CAVIAR with all phases merged) and the
+figure `docs/ml/figures/sensitivity.png`.
+
 Results go to `results/link_prediction.csv`, one row per dataset (or `pooled` = the three
 seeds together), task, group, kind of negatives, method and graph, and to
 `results/lr_coefficients.csv` (standardised coefficients of the logistic regression).
@@ -83,6 +95,8 @@ PostgreSQL container of `docker compose` (`localhost:5433`). The ground truth go
 | `fg_ml_10k_s43`, `fg_ml_10k_s44` | 10 000 | 43, 44 | stability across seeds |
 | `fg_ml_10k_s42_nooff` | 10 000 | 42, `--no-officers` | effect of hubs |
 
+| `fg_ml_10k_rs05`, `rs03`, `rs01` | 10 000 | 42, `--recorded-share` 0.5 / 0.3 / 0.1 | sensitivity |
+
 `fg_bench_*` also serve the graph benchmarks and must not be regenerated. The ML
 databases are created with the generator (run from the repository root):
 
@@ -92,6 +106,20 @@ G="dotnet run --project backend/tools/ForensicGraph.DataGenerator -c Release --"
 $G --connection "$C;Database=fg_ml_10k_s43" --events 10000 --seed 43
 $G --connection "$C;Database=fg_ml_10k_s44" --events 10000 --seed 44
 $G --connection "$C;Database=fg_ml_10k_s42_nooff" --events 10000 --seed 42 --no-officers
+for s in 0.5 0.3 0.1; do
+  $G --connection "$C;Database=fg_ml_10k_rs${s/./}" --events 10000 --seed 42 --recorded-share $s
+done
+```
+
+The `rs` databases differ from `fg_bench_10k` only in which crew associations are
+recorded (a subset at a lower share); everything else is identical.
+
+To remove the ML databases (not `fg_bench_*`):
+
+```bash
+for db in fg_ml_10k_s43 fg_ml_10k_s44 fg_ml_10k_s42_nooff fg_ml_10k_rs05 fg_ml_10k_rs03 fg_ml_10k_rs01; do
+  docker exec forensic-graph-postgres dropdb -U forensic --if-exists $db
+done
 ```
 
 `fg_ml_10k_s42_nooff` is identical to `fg_bench_10k` except for the officers'
@@ -138,7 +166,9 @@ fgml/classifier.py       logistic regression: training on recorded links, cross-
 fgml/splits.py           missing / future / late-joiner splits, random negatives
 fgml/metrics.py          ROC-AUC, AP, precision@k / recall@k, bootstrap CI
 fgml/evaluation.py       pair tables per split, evaluation of one method
+fgml/structure.py        size, degrees, clustering, components of a person graph
 experiments/run_all.py   all experiments -> results/*.csv
+experiments/sensitivity.py  recorded share 0.7 / 0.5 / 0.3 / 0.1, structure vs CAVIAR
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```
