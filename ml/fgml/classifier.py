@@ -113,12 +113,18 @@ def fit_and_score(
     Uses the training data (events, participations, recorded associations) and never
     its ground truth.
     """
-    recorded = sorted(train.association_pairs())
-    if reachable_only:
-        recorded_x = pair_features(train, graphs, offend, co_any, recorded)
-        reachable = (recorded_x["cn|G-assoc"] > 0) | (recorded_x["cn|G-co-offend"] > 0) | (recorded_x["co_offend"] > 0)
-        recorded = [p for p, keep in zip(recorded, reachable) if keep]
+    recorded = reachable_recorded(train, graphs, offend, co_any) if reachable_only else sorted(train.association_pairs())
     return cross_fit(recorded, pool, pairs, lambda ps: pair_features(train, graphs, offend, co_any, ps), seed)
+
+
+def reachable_recorded(
+    train: Dataset, graphs: Mapping[Variant, nx.Graph], offend: Mapping[Pair, int], co_any: Mapping[Pair, int]
+) -> list[Pair]:
+    """Recorded associations that would be candidates if they were not recorded (module text)."""
+    recorded = sorted(train.association_pairs())
+    x = pair_features(train, graphs, offend, co_any, recorded)
+    reachable = (x["cn|G-assoc"] > 0) | (x["cn|G-co-offend"] > 0) | (x["co_offend"] > 0)
+    return [p for p, keep in zip(recorded, reachable) if keep]
 
 
 def cross_fit(

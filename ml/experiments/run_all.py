@@ -37,11 +37,11 @@ SEED = 42
 METHODS = (
     [("co-occurrence", "co_offend", "")]
     + [(name, f"{column}|{variant}", str(variant)) for variant in Variant for name, column in (("CN", "cn"), ("AA", "aa"), ("PA", "pa"))]
-    + [("LR", "lr", ""), ("LR (all recorded)", "lr_all", "")]
+    + [("LR", "lr", ""), ("LR (all recorded)", "lr_all", ""), ("Node2Vec + LR", "n2v", str(Variant.CO_OFFEND))]
 )
 TASKS = {"missing": missing_links, "future": future_links}
 CAVIAR_METHODS = [(name, f"{column}|{caviar_eval.VARIANT}") for name, column in
-                  (("CN", "cn"), ("AA", "aa"), ("Jaccard", "jaccard"), ("PA", "pa"))] + [("LR", "lr"), ("LR (no calls)", "lr_nocalls")]
+                  (("CN", "cn"), ("AA", "aa"), ("Jaccard", "jaccard"), ("PA", "pa"))] + [("LR", "lr"), ("LR (no calls)", "lr_nocalls"), ("Node2Vec + LR", "n2v")]
 
 
 def run(databases: list[str], n_boot: int, out: Path) -> pd.DataFrame:

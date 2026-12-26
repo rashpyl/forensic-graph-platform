@@ -36,10 +36,12 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
+from fgml import embeddings
 from fgml.candidates import candidates
 from fgml.classifier import PairClassifier, cross_fit
 from fgml.data.caviar import union
 from fgml.data.synthetic import pair
+from fgml.evaluation import N2V_PARAMS
 from fgml.features import STRUCTURAL, structural
 from fgml.graphs import Pair
 
@@ -136,6 +138,10 @@ def pair_table(w: Window, seed: int = 0) -> tuple[pd.DataFrame, dict[str, PairCl
         table[f"cand|{column}"] = inside
         table[column] = 0.0
         table.loc[inside, column] = scores
+    scores, models["n2v"] = embeddings.fit_and_score(graph, positives, found, ranked, N2V_PARAMS, seed)
+    table["cand|n2v"] = inside
+    table["n2v"] = 0.0
+    table.loc[inside, "n2v"] = scores
     return table, models
 
 

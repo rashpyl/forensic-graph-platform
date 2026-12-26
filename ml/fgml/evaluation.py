@@ -13,7 +13,9 @@ Columns: person_a, person_b, kind, key (random tie-break), co_offend, per varian
 and ``cand|G-…`` (the pair is a candidate of the variant). :func:`classified_table` adds the probabilities of the logistic regression
 trained on the split's training data (:mod:`fgml.classifier`) and returns the models:
 ``lr`` (trained on the recorded associations that would be candidates) and ``lr_all``
-(trained on all recorded associations, a negative result). Like CN and AA, which are 0
+(trained on all recorded associations, a negative result), and ``n2v``, Node2Vec
+embeddings of G-co-offend with a logistic regression (:mod:`fgml.embeddings`, for
+comparison only). Like CN and AA, which are 0
 outside their candidates, the regression only re-ranks the candidates of
 G-assoc ∪ G-co-offend (``cand|lr``, ``cand|lr_all``); other pairs get 0. Tables of several datasets (e.g. seeds 42/43/44) can be concatenated and
 evaluated together.
@@ -27,12 +29,18 @@ import numpy as np
 import pandas as pd
 
 from fgml.candidates import candidates
-from fgml.classifier import PairClassifier, fit_and_score
+from fgml import embeddings
+from fgml.classifier import PairClassifier, fit_and_score, reachable_recorded
 from fgml.data.synthetic import OFFENDER_ROLES
 from fgml.graphs import Pair, Variant, build, co_participation
 from fgml.metrics import KS, N_BOOT, pair_metrics, person_metrics, per_person
 from fgml.scores import score
 from fgml.splits import Split, random_pairs
+
+
+#: Node2Vec parameters; p and q were chosen on fg_bench_1k, never on the evaluated data
+#: (see ``experiments/tune_node2vec.py``).
+N2V_PARAMS = embeddings.Node2VecParams(p=4.0, q=4.0)
 
 
 def pair_table(split: Split, variants: Iterable[Variant] = tuple(Variant), seed: int = 0) -> pd.DataFrame:
@@ -83,6 +91,12 @@ def _pair_table(
             table[f"cand|{column}"] = inside
             table[column] = 0.0
             table.loc[inside, column] = scores
+        positives = reachable_recorded(train, graphs, offend, co_any)
+        scores, models["n2v"] = embeddings.fit_and_score(
+            graphs[Variant.CO_OFFEND], positives, pool, ranked, N2V_PARAMS, seed)
+        table["cand|n2v"] = inside
+        table["n2v"] = 0.0
+        table.loc[inside, "n2v"] = scores
     return table, models
 
 

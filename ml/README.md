@@ -55,9 +55,26 @@ reachable.
 ## Running the experiments
 
 ```bash
-.venv/bin/python experiments/run_all.py           # 3 × 10k, 1000 resamples, ~1.5 min
-.venv/bin/python experiments/run_all.py --quick   # fg_bench_1k, 100 resamples, ~2 s
+.venv/bin/python experiments/run_all.py           # 3 × 10k + CAVIAR, 1000 resamples, ~4–7 min
+.venv/bin/python experiments/run_all.py --quick   # fg_bench_1k, 100 resamples, ~10 s
 ```
+
+The full report with every table and its discussion is
+[`docs/ml/experiments-2026-12-26.md`](../docs/ml/experiments-2026-12-26.md). To
+reproduce all of it, run in this order:
+
+```bash
+.venv/bin/python experiments/tune_node2vec.py     # p, q of Node2Vec on fg_bench_1k (dev set), ~1 min
+.venv/bin/python experiments/run_all.py           # main results, CAVIAR
+.venv/bin/python experiments/sensitivity.py       # recorded share, structure vs CAVIAR
+.venv/bin/python experiments/officers.py          # with / without officers (hubs), ~2.5 min
+.venv/bin/python experiments/figures.py           # docs/ml/figures/*.png
+```
+
+The methods are co-occurrence, CN, AA and PA on G-assoc, G-co and G-co-offend, the
+logistic regression (LR, and LR trained on all recorded associations as a negative
+result) and Node2Vec + LR on G-co-offend (`fgml/embeddings.py`, for comparison only;
+its p and q come from `tune_node2vec.py` and are set in `fgml.evaluation.N2V_PARAMS`).
 
 Sensitivity to the share of recorded crew associations, and the comparison of the
 graphs' structure with CAVIAR:
@@ -167,8 +184,12 @@ fgml/splits.py           missing / future / late-joiner splits, random negatives
 fgml/metrics.py          ROC-AUC, AP, precision@k / recall@k, bootstrap CI
 fgml/evaluation.py       pair tables per split, evaluation of one method
 fgml/structure.py        size, degrees, clustering, components of a person graph
+fgml/embeddings.py       Node2Vec walks, skip-gram vectors, Node2Vec + LR
 experiments/run_all.py   all experiments -> results/*.csv
 experiments/sensitivity.py  recorded share 0.7 / 0.5 / 0.3 / 0.1, structure vs CAVIAR
+experiments/officers.py     the same data with and without officers
+experiments/tune_node2vec.py  p and q of Node2Vec on the development set
+experiments/figures.py      figures of the report
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```
