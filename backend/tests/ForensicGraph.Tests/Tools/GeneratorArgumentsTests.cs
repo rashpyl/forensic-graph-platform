@@ -32,12 +32,23 @@ public sealed class GeneratorArgumentsTests
     }
 
     [Fact]
+    public void Reads_the_recorded_share_and_names_its_truth_file()
+    {
+        var options = GeneratorArguments.Parse(["--events", "500", "--recorded-share", "0.3", "--connection", "Host=x"]);
+
+        Assert.Equal(0.3, options!.RecordedShare);
+        Assert.Equal("data/synthetic/ground_truth-500-seed42-recorded0.3.json", options.TruthPath);
+    }
+
+    [Fact]
     public void Help_returns_null() => Assert.Null(GeneratorArguments.Parse(["--help"]));
 
     [Theory]
     [InlineData("--events", "100")]
     [InlineData("--connection", "Host=x")]
     [InlineData("--connection", "Host=x", "--events", "9")]
+    [InlineData("--connection", "Host=x", "--events", "100", "--recorded-share", "1.5")]
+    [InlineData("--connection", "Host=x", "--events", "100", "--recorded-share", "half")]
     [InlineData("--connection", "Host=x", "--events", "1000001")]
     [InlineData("--connection", "Host=x", "--events", "many")]
     [InlineData("--connection", "Host=x", "--events", "100", "--seed", "-1")]

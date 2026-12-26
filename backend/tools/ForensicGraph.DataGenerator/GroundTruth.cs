@@ -9,7 +9,9 @@ namespace ForensicGraph.DataGenerator;
 /// What the generator knows but the database does not show directly: the crews,
 /// the real associations it left unrecorded, which recorded associations are noise,
 /// the event series and the police officers. Written as <c>ground_truth.json</c>;
-/// the reference for evaluating link prediction later.
+/// the reference for evaluating link prediction later. <see cref="RecordedShare"/> is set
+/// only when it differs from <see cref="DatasetGenerator.DefaultRecordedShare"/>, so files of
+/// default datasets are unchanged.
 /// </summary>
 public sealed record GroundTruth(
     int Seed,
@@ -20,7 +22,8 @@ public sealed record GroundTruth(
     IReadOnlyList<HiddenAssociation> HiddenAssociations,
     IReadOnlyList<NoiseAssociation> NoiseAssociations,
     IReadOnlyList<SeriesTruth> Series,
-    IReadOnlyList<Guid> Officers)
+    IReadOnlyList<Guid> Officers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RecordedShare = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

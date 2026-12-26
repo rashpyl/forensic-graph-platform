@@ -23,3 +23,11 @@ Thumbs.db
 
 # Synthetic datasets: ground truth of the data generator (regenerated from the seed)
 data/synthetic/
+# CAVIAR network: licence unknown, downloaded by hand (see ml/README.md)
+data/caviar/
+
+# Python (ml/)
+ml/.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
