@@ -23,6 +23,8 @@ forensic-graph-platform/
 ├── backend/tools/
 │   ├── ForensicGraph.DataGenerator/      Synthetic data generator (CLI)
 │   └── ForensicGraph.Benchmark/          Graph query benchmark (CLI)
+├── ml/                                   Link prediction experiments (Python, see ml/README.md)
+├── data/                                 Synthetic ground truth, CAVIAR (not in git)
 ├── frontend/
 │   └── src/
 │       ├── views/                        Route-level pages
@@ -377,6 +379,18 @@ Options, the data model and the ground-truth format are described in
 with `LevelWalkRepository` (BFS by levels) and checks that it returns the same
 nodes as the recursive CTE. Run it in Release; the commands, the method and the
 results are in `docs/benchmarks/README.md`.
+
+### 3.12 Link prediction experiments
+`ml/` is a separate Python 3.12 project (package `fgml`) that evaluates link
+prediction between persons on the generator's databases and on the CAVIAR network.
+It reads the tables directly (`event_persons` with roles, `person_associations`,
+`crime_events`) and the generator's ground truth from `data/synthetic/`; it never
+writes to the database. Set-up, data and the commands that reproduce every table
+are in `ml/README.md`; the results and their discussion are in
+`docs/ml/experiments-2026-12-26.md`.
+
+Readers of `graph_edges` (§3.9) must use `DISTINCT` and skip NULL ids; the
+experiments avoid the view and build their person graphs from the tables.
 
 ---
 
