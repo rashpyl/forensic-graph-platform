@@ -18,7 +18,7 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 | `--connection` | PostgreSQL connection string. The database is created and migrated if needed. |
 | `--events` | Number of crime events, 10 to 1 000 000. |
 | `--seed` | Random seed, default `42`. |
-| `--wipe` | Empty `crime_events`, `persons`, `locations`, `event_persons`, `event_links` and `person_associations` first. Users and the audit log stay. |
+| `--wipe` | Empty `crime_events`, `persons`, `locations`, `event_persons`, `event_links`, `person_associations` and `dismissed_suggestions` first. Users and the audit log stay. |
 | `--truth` | Where to write the ground truth. Default `data/synthetic/ground_truth-<events>-seed<seed>.json` (with `-no-officers` when officers are left out), relative to the current directory; the folder is created if needed. |
 | `--no-officers` | Leave police officers out. Everything else (events, other people, associations, ids) stays the same as with officers. |
 | `--recorded-share` | Share of crew associations that are recorded, 0 to 1, default `0.7`. Only for sensitivity experiments; everything except which crew associations are recorded stays the same, and the truth file gets the suffix `-recorded<share>`. |

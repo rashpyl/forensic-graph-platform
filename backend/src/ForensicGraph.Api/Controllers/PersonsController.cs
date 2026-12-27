@@ -2,6 +2,7 @@ using ForensicGraph.Application.Common;
 using ForensicGraph.Application.Persons;
 using ForensicGraph.Domain.Persons;
 using ForensicGraph.Application.Security;
+using ForensicGraph.Application.Suggestions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,7 @@ namespace ForensicGraph.Api.Controllers;
 /// pass <c>?q=</c> to substring-match against the concatenated full name.
 /// Associations between persons are a sub-resource: <c>/api/persons/{id}/associations</c>,
 /// where an existing association is addressed by the other person's id.
+/// Suggested associations (link prediction) are <c>/api/persons/{id}/suggestions</c>.
 /// </summary>
 [ApiController]
 [Route("api/persons")]
@@ -22,11 +24,16 @@ public sealed class PersonsController : ControllerBase
 {
     private readonly PersonService _service;
     private readonly PersonAssociationService _associations;
+    private readonly LinkSuggestionService _suggestions;
 
-    public PersonsController(PersonService service, PersonAssociationService associations)
+    public PersonsController(
+        PersonService service,
+        PersonAssociationService associations,
+        LinkSuggestionService suggestions)
     {
         _service = service;
         _associations = associations;
+        _suggestions = suggestions;
     }
 
     /// <summary>
@@ -142,6 +149,56 @@ public sealed class PersonsController : ControllerBase
     public async Task<IActionResult> DeleteAssociation(Guid id, Guid otherId, CancellationToken cancellationToken)
     {
         await _associations.DeleteAsync(id, otherId, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Suggested associates of a person, best first: persons without a recorded association
+    /// who share contacts in the co-offending graph, ranked by Adamic–Adar. Computed on
+    /// request and never stored. Each suggestion lists the common contacts behind it.
+    /// Pairs dismissed by an analyst are left out.
+    /// </summary>
+    [HttpGet("{id:guid}/suggestions", Name = "ListPersonSuggestions")]
+    [ProducesResponseType(typeof(IReadOnlyList<LinkSuggestionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<LinkSuggestionDto>> ListSuggestions(
+        Guid id,
+        [FromQuery] int limit = LinkSuggestionService.DefaultLimit,
+        CancellationToken cancellationToken = default)
+    {
+        return _suggestions.ForPersonAsync(id, limit, cancellationToken);
+    }
+
+    /// <summary>
+    /// Rejects the suggestion that <paramref name="otherId"/> is an associate of this person;
+    /// the pair is no longer suggested. Repeating the call changes nothing. To confirm a
+    /// suggestion instead, create the association.
+    /// </summary>
+    [HttpPost("{id:guid}/suggestions/{otherId:guid}/dismissal")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DismissSuggestion(
+        Guid id,
+        Guid otherId,
+        [FromBody] DismissSuggestionDto body,
+        CancellationToken cancellationToken)
+    {
+        await _suggestions.DismissAsync(id, otherId, body, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Withdraws a dismissal, so the pair can be suggested again.</summary>
+    [HttpDelete("{id:guid}/suggestions/{otherId:guid}/dismissal")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RestoreSuggestion(Guid id, Guid otherId, CancellationToken cancellationToken)
+    {
+        await _suggestions.RestoreAsync(id, otherId, cancellationToken);
         return NoContent();
     }
 }

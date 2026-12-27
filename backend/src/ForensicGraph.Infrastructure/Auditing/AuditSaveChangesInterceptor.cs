@@ -180,6 +180,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         EventLink => nameof(EventLink),
         Location => nameof(Location),
         PersonAssociation => nameof(PersonAssociation),
+        DismissedSuggestion => nameof(DismissedSuggestion),
         AppUser => "User",
         IdentityUserRole<Guid> => "UserRole",
         _ => null,

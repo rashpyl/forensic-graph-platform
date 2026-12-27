@@ -104,8 +104,13 @@ public sealed class PersonRepository : IPersonRepository
             .Where(a => a.PersonAId == entity.Id || a.PersonBId == entity.Id)
             .ToListAsync(cancellationToken);
 
+        var dismissals = await _db.DismissedSuggestions
+            .Where(d => d.PersonAId == entity.Id || d.PersonBId == entity.Id)
+            .ToListAsync(cancellationToken);
+
         _db.EventPersons.RemoveRange(assignments);
         _db.PersonAssociations.RemoveRange(associations);
+        _db.DismissedSuggestions.RemoveRange(dismissals);
         _db.Persons.Remove(entity);
     }
 

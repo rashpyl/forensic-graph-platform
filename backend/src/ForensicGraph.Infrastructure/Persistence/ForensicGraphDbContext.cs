@@ -30,6 +30,7 @@ public sealed class ForensicGraphDbContext
     public DbSet<EventLink> EventLinks => Set<EventLink>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<PersonAssociation> PersonAssociations => Set<PersonAssociation>();
+    public DbSet<DismissedSuggestion> DismissedSuggestions => Set<DismissedSuggestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

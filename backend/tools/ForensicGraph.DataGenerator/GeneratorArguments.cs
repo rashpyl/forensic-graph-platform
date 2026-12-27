@@ -27,7 +27,7 @@ public sealed record GeneratorArguments(
           --connection <string>  PostgreSQL connection string (required)
           --events <n>           number of crime events, 10 to 1000000 (required)
           --seed <n>             random seed, default 42
-          --wipe                 delete existing events, persons, locations, links and associations first
+          --wipe                 delete existing events, persons, locations, links, associations and dismissed suggestions first
           --truth <path>         where to write the ground truth, default
                                  data/synthetic/ground_truth-<events>-seed<seed>.json
           --no-officers          leave police officers out of the events

@@ -187,6 +187,41 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ForensicGraph.Domain.Persons.DismissedSuggestion", b =>
+                {
+                    b.Property<Guid>("PersonAId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_a_id");
+
+                    b.Property<Guid>("PersonBId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_b_id");
+
+                    b.Property<DateTime>("DismissedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("dismissed_at");
+
+                    b.Property<string>("DismissedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("dismissed_by");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("PersonAId", "PersonBId");
+
+                    b.HasIndex("PersonBId")
+                        .HasDatabaseName("ix_dismissed_suggestions_person_b_id");
+
+                    b.ToTable("dismissed_suggestions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dismissed_suggestions_ordered_pair", "person_a_id < person_b_id");
+                        });
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.Persons.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -589,6 +624,21 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.HasOne("ForensicGraph.Domain.Persons.Person", null)
                         .WithMany()
                         .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.Persons.DismissedSuggestion", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.Persons.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonAId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ForensicGraph.Domain.Persons.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonBId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
