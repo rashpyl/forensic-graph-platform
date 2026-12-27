@@ -388,9 +388,12 @@ neighbours, this supports using explainable heuristics in the application.
    more attention to them, a feedback loop like the one that rules out city-wide
    hotspot forecasting.
 
-**For the application** (part 2) the candidate method is Adamic–Adar on the role-based
-graph, shown with the common co-offenders that make up the score; LR stays in the
-evaluation. *Decision pending with the author.*
+**For the application** (part 2) the chosen method is Adamic–Adar on the role-based
+graph, shown with the common contacts that make up the score; LR stays in the
+evaluation. Reasons: on the hard subgroups AA is close to LR (missing links 0.954 vs
+0.986), it degrades much less when fewer associations are recorded (§6), and every
+score can be explained by naming the common contacts. The implementation and its
+check against `fgml` are described in `docs/DEVELOPER_GUIDE.md` §3.13.
 
 ## 11. Limitations
 

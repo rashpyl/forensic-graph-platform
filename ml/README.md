@@ -76,6 +76,18 @@ logistic regression (LR, and LR trained on all recorded associations as a negati
 result) and Node2Vec + LR on G-co-offend (`fgml/embeddings.py`, for comparison only;
 its p and q come from `tune_node2vec.py` and are set in `fgml.evaluation.N2V_PARAMS`).
 
+The application shows suggestions computed in C# with the same rule (Adamic–Adar on
+G-co-offend, `docs/DEVELOPER_GUIDE.md` §3.13). To check that both give the same
+result, start the API against a generator database and run:
+
+```bash
+.venv/bin/python -m experiments.check_app_suggestions --database fg_bench_10k \
+    --api http://localhost:8080 --password <demo password>
+```
+
+It compares the suggestions of 200 random persons with `fgml` and prints the number of
+mismatches and the response times.
+
 Sensitivity to the share of recorded crew associations, and the comparison of the
 graphs' structure with CAVIAR:
 
@@ -190,6 +202,7 @@ experiments/sensitivity.py  recorded share 0.7 / 0.5 / 0.3 / 0.1, structure vs C
 experiments/officers.py     the same data with and without officers
 experiments/tune_node2vec.py  p and q of Node2Vec on the development set
 experiments/figures.py      figures of the report
+experiments/check_app_suggestions.py  the application's suggestions against fgml (needs a running API)
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```

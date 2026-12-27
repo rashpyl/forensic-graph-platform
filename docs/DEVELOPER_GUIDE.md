@@ -392,6 +392,45 @@ are in `ml/README.md`; the results and their discussion are in
 Readers of `graph_edges` (§3.9) must use `DISTINCT` and skip NULL ids; the
 experiments avoid the view and build their person graphs from the tables.
 
+### 3.13 Suggested associations (link prediction in the application)
+The application suggests associates of a person with the method the
+experiments chose (§3.12): **Adamic–Adar on the co-offending graph**
+(G-co-offend). Two persons are adjacent if they have a recorded association
+or were both `Suspect` or `Perpetrator` in one event; other roles connect no
+one. A candidate of person *s* is a person without a recorded association
+with *s* at distance 2, or one who offended together with *s* (score 0 if
+there is no common contact). The score is `Σ 1 / ln deg(w)` over the common
+contacts *w*. This is the rule of `ml/fgml/candidates.py` and
+`ml/fgml/scores.py`.
+
+- **Computed on request, never stored.** `LinkSuggestionService` reads the
+  edges of the source persons, then the edges of their neighbours (two
+  queries, `LinkSuggestionRepository`), and passes them to
+  `LinkSuggestionScorer`, a pure function in Application. There is no batch
+  job and no Python at run time; the suggestions always match the current
+  data and cannot be mistaken for recorded facts.
+- **Explanation.** Each suggestion carries the number of common contacts,
+  the five strongest of them with their weight and how each of the two
+  persons is linked to them, and the number of shared offence events.
+- **Confirm** is an ordinary `POST /api/persons/{id}/associations`.
+  **Dismiss** stores a `DismissedSuggestion` (`dismissed_suggestions`, one
+  row per unordered pair like `person_associations`, with reason, user name
+  and time); the pair is then left out for everyone. Dismissals are audited
+  and removed with either person.
+- **Endpoints:** `GET /api/persons/{id}/suggestions?limit=10` (all roles,
+  limit 1–50); `POST|DELETE /api/persons/{id}/suggestions/{otherId}/dismissal`
+  (Analyst, Admin; POST takes `{ reason }`, repeated POST changes nothing,
+  409 if the pair is already associated); `POST /api/graph/suggestions` with
+  `{ personIds, limit }` (all roles, at most 300 ids, limit 1–100, default 20)
+  returns the best pairs among the given persons. It is a read sent as POST
+  because 300 ids do not fit into a URL.
+- **Checked against Python.** `ml/experiments/check_app_suggestions.py` asks
+  a running API for the suggestions of a random sample of persons and
+  compares them with `fgml`. On `fg_bench_10k` (200 persons, 1 040
+  suggestions) all scores agreed within 1e-4 and no candidate was missing;
+  the median response time was 14 ms (p95 30 ms). The graph request with
+  300 persons of one neighbourhood took a median of 55 ms.
+
 ---
 
 ## 4. Frontend architecture
@@ -495,6 +534,13 @@ fCoSE layout are downloaded only when the graph is opened.
 - `components/GraphCanvas.vue` only mirrors the store into Cytoscape,
   `GraphNodeCard.vue` is the side panel, and names and colours of node and
   edge types live in `useGraphStyle`.
+- **Predicted links** (§3.13) are not in the store: `GraphView` asks
+  `POST /api/graph/suggestions` for the persons on screen whenever that set
+  changes and passes the result to the canvas as `predictedEdges`. They are
+  drawn dashed (the only dashed lines) and excluded from the fCoSE layout,
+  so switching them on moves nothing. `SuggestionExplanation.vue` renders the
+  reasons both in the edge tooltip and in `PossibleAssociations.vue` on the
+  Persons page.
 
 ---
 
@@ -713,8 +759,12 @@ python3 -m http.server 8000
   the map always shows all events (at most 50 000 markers, with a warning
   above that).
 - **Graph size.** A graph opens with at most 150 nodes and holds at most
-  300 on screen; the path search looks up to 4 steps. *Predicted links*
-  wait for the ML module.
+  300 on screen; the path search looks up to 4 steps.
+- **Suggestions see only offender roles and recorded associations.** A
+  connection through a shared place, phone or vehicle is not used, and a
+  person who appears in no event as suspect or perpetrator and has no
+  association gets no suggestions. Namesakes are not told apart: the
+  analyst checks the person before confirming (§3.13).
 - **No frontend tests.** Only the type-checked build gates the frontend.
 - **CORS is single-origin.** Only `http://localhost:5173` is allowed
   (§3.5).

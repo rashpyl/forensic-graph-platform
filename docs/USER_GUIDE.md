@@ -228,7 +228,8 @@ Navigate via the **Persons** link in the navbar.
 - The counter next to the search shows how many rows match the filter
   out of the total.
 - **Click a name** (▸) to expand the row. The expanded row shows the
-  person's associations and, for Analysts and Admins, **✎ Edit person**
+  person's associations, possible associations suggested by the system
+  and, for Analysts and Admins, **✎ Edit person**
   and the **Danger zone**. Click the name again (▾) to collapse it.
   **Show in graph** opens the person on the Graph page.
 - **Delete person** in the danger zone removes the person after you
@@ -270,6 +271,45 @@ click **Load latest version** and edit again.
 **Remove** an association with ✕ and confirm with **Remove**.
 
 Viewers see the associations but cannot change them.
+
+### Possible associations
+
+Under the recorded associations, **Possible associations** lists up to 10
+persons who may know this person but have no association recorded. The
+block is marked *Suggested by the system*: these are hypotheses, not data,
+and nothing is stored until someone confirms one.
+
+A person is suggested when the two share contacts. A contact counts if the
+two are linked by a recorded association or were both *Suspect* or
+*Perpetrator* in one event. Victims, witnesses, reporters and officers link
+no one, so an officer who met hundreds of people does not make them look
+connected. Every suggestion says why it was made:
+
+- the **common contacts** (up to 5 are named) and how each of the two
+  persons is linked to them, e.g. *Petr Němec — Eva Horák: offended together
+  in 2 events; Jan Horák: friend (recorded)*;
+- *Offended together in N events…* if the two were suspects or perpetrators
+  in the same event but no association is recorded;
+- the **score** (Adamic–Adar). A common contact who knows few people adds
+  more than one who knows many. Hover the score for the rule. The score
+  orders the list; it is not a probability.
+
+The suggestions are computed again every time the row is opened, so they
+always reflect the current events and associations.
+
+**Confirm** (Analyst, Admin): click **Confirm…**, choose the type and the
+confidence, keep or edit the prepared note (it names the common contacts)
+and click **Record association**. This records an ordinary association; it
+appears in both persons' lists and in the audit log.
+
+**Dismiss** (Analyst, Admin): click **Dismiss…**, optionally give a reason
+(e.g. *different person with the same name*) and click **Dismiss**. The pair
+is no longer suggested, for any user. **Undo** right after dismissing brings
+the suggestion back. A dismissal is recorded in the audit log with your
+name and the reason. An association can still be added by hand later.
+
+Viewers see the suggestions and their reasons but cannot confirm or dismiss
+them.
 
 ### Editing a person
 
@@ -355,7 +395,13 @@ bookmark it or send it to a colleague (they need their own account).
   click on it, opens the neighbour's card. Long lists show the first 10 and
   **Show all**.
 - **Filters** in the toolbar hide node or line types; the graph itself does
-  not change. *Predicted links* will be available with the ML module.
+  not change.
+- **Predicted links** draws up to 10 suggested associations between persons
+  on screen as pink dashed lines, the strongest first (the same suggestions
+  as on the Persons page). They do not move the layout. Click a dashed line
+  to see the two persons, the common contacts and the score. Confirm or
+  dismiss a suggestion on the Persons page. The suggestions are updated
+  when persons are added to or removed from the graph.
 - **Fit** shows the whole graph, **Re-layout** arranges it again,
   **Export PNG** saves the whole graph as a picture.
 - `Esc` closes the card (and clears the lit connection) or cancels picking
