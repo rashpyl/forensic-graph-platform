@@ -368,6 +368,12 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 - No audit rows are written (see §3.6).
 - A new required field or a new relation in the domain model needs a change
   in the generator and its tests too.
+- `--event-chains` adds event chains for event-link prediction and their decoys
+  (`DatasetGenerator.Chains.cs`, vocabularies in `ChainCatalog.cs`): events that
+  belong together but share no person. They use a random generator of their own
+  and are placed after the base dataset, so the base rows stay exactly the same
+  (`EventChainTests`). The event types `TrafficOffense`, `VehicleTheft` and
+  `Harassment` occur only there.
 
 Options, the data model and the ground-truth format are described in
 `backend/tools/ForensicGraph.DataGenerator/README.md`.

@@ -89,7 +89,7 @@ each with the number of events of that type on the map.
    | Field         | Notes                                                      |
    |---------------|------------------------------------------------------------|
    | Title         | Required. Max 200 characters.                              |
-   | Type          | Required. Theft, burglary, robbery, assault, drug offense, fraud, vandalism, public disorder, homicide or other. |
+   | Type          | Required. Theft, burglary, robbery, assault, drug offense, fraud, vandalism, public disorder, homicide, traffic offense, vehicle theft, harassment or other. |
    | Description   | Required free text. Max 2000 characters.                   |
    | Address       | Optional human-readable address. Max 500 characters.       |
    | Occurred at   | Date and time in **local** (European) time. Required.      |
