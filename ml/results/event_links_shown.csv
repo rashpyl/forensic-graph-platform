@@ -1,0 +1,6 @@
+dataset,suggestions,precision,events_with_suggestions,decoy_events_with_suggestions,nearby_decoy_pairs_suggested,recall courier,recall getawayCar,recall series,recall skimming,recall stalking,recall stolenGoods,recall all chains
+fg_ev_10k,4929,0.3270,0.4096,0.5876,1.0000,0.8571,0.7500,0.9155,0.8523,0.9167,1.0000,0.8519
+fg_ev_10k_s43,5139,0.3135,0.4248,0.5714,1.0000,0.9286,0.8529,0.9048,0.8165,0.9615,0.9091,0.8606
+fg_ev_10k_s44,5004,0.2956,0.4197,0.5342,0.9667,0.6429,0.6809,0.8928,0.9367,0.9583,0.9412,0.8508
+fg_ev_10k_l03,4569,0.3552,0.3946,0.4696,0.7000,0.8276,0.6667,0.9155,0.8417,0.8333,1.0000,0.8116
+fg_ev_10k_l01,4631,0.3438,0.3904,0.3280,1.0000,0.6765,0.3289,0.9187,0.5184,0.9167,0.8519,0.5419

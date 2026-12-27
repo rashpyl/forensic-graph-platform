@@ -1,8 +1,10 @@
-# ML experiments: hidden links between persons
+# ML experiments: hidden links between persons and between events
 
 Link prediction for the Forensic Graph Platform: for a pair of persons, how likely is
 an association that is not recorded yet; for a person, a short ranked list of
-candidates ("Possible associations"). The system suggests, the analyst decides.
+candidates ("Possible associations"). For a pair of **events** that share no person,
+how likely is it that they belong together ("Possibly related events", see
+[Event links](#event-links)). The system suggests, the analyst decides.
 
 This folder holds the experiments (chapter 7 of the thesis) and the `fgml` package
 that the application's batch job will reuse later.
@@ -107,6 +109,48 @@ If the CAVIAR files are present, the same run writes `results/caviar.csv` (rows 
 window `t3`…`t10` and `pooled`), `results/caviar_windows.csv` (window sizes) and
 `results/caviar_coefficients.csv`. Same arguments give the same files byte for byte.
 
+## Event links
+
+Events that belong together although they share no person: a stolen car used for a
+burglary and caught speeding, a courier's car ticketed abroad, one stalker behind
+several complaints, a stolen item offered for sale, victims of one skimmed ATM. The
+generator writes such chains and decoys with `--event-chains` (its README). Databases:
+
+```bash
+for args in "fg_ev_10k 42" "fg_ev_10k_s43 43" "fg_ev_10k_s44 44"; do set -- $args
+  dotnet run --project backend/tools/ForensicGraph.DataGenerator -- --connection \
+    "Host=localhost;Port=5433;Database=$1;Username=forensic;Password=forensic" \
+    --events 10000 --seed $2 --event-chains --wipe; done
+# sensitivity: fewer recorded chain links (default 0.5)
+for share in 0.3 0.1; do dotnet run --project backend/tools/ForensicGraph.DataGenerator -- --connection \
+    "Host=localhost;Port=5433;Database=fg_ev_10k_l0${share#0.};Username=forensic;Password=forensic" \
+    --events 10000 --seed 42 --event-chains --event-link-recorded-share $share --wipe; done
+
+.venv/bin/python -m experiments.event_links     # about two minutes
+```
+
+- **Candidates** (`fgml/events/candidates.py`): pairs at most 5 km and 3 days apart; of the
+  same type at most 1 km and 60 days apart; or among the 10 most similar descriptions of
+  the same type or the 10 of other types (TF-IDF, whole period, any distance).
+- **Features** (`fgml/events/features.py`): distance, time apart, same place, shared
+  persons, description similarity (overall, across types, rare shared words), time of
+  day, weekday, same type, an expert rule (burglary or robbery followed by a traffic
+  offence within 3 km and 30 minutes), and per ordered type pair an indicator and its
+  products with distance and time.
+- **Model** (`fgml/events/model.py`): logistic regression trained on the recorded event
+  links that are candidates, 10 negatives per positive, 5-fold cross-fitting;
+  explanations from standardised contributions, grouped (distance, time apart, type
+  pair, description, …).
+- **Evaluation** (`fgml/events/evaluation.py`): inside a chain or series, the recorded
+  links split the events into cases; a pair joining two cases is a positive. Pair-level
+  AP and ROC-AUC, case-level recall@1/@5, and the suggestions as the application shows
+  them (best 5 per event with probability ≥ 0.3): their precision, the cases they join,
+  and how many decoy events get one. Baselines: distance, time, text or the rule alone;
+  the model without the description.
+
+Results: `results/event_links.csv`, `results/event_links_shown.csv`,
+`results/event_link_coefficients.csv`, `results/event_link_candidates.csv`.
+
 ## Data
 
 Nothing in `data/` is committed (`.gitignore`).
@@ -203,6 +247,13 @@ experiments/officers.py     the same data with and without officers
 experiments/tune_node2vec.py  p and q of Node2Vec on the development set
 experiments/figures.py      figures of the report
 experiments/check_app_suggestions.py  the application's suggestions against fgml (needs a running API)
+fgml/events/data.py        events, participations, event links, chains and decoys of the truth
+fgml/events/text.py        TF-IDF of descriptions, nearest descriptions, shared rare words
+fgml/events/candidates.py  near / same-type-nearby / alike-description candidate pairs
+fgml/events/features.py    pair features of events
+fgml/events/model.py       logistic regression for event links, cross-fitting, explanations
+fgml/events/evaluation.py  positives (cases joined), baselines, metrics
+experiments/event_links.py event-link experiments -> results/event_link*.csv
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```
