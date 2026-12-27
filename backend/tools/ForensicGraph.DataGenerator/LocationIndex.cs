@@ -20,7 +20,14 @@ internal sealed class LocationIndex
 
     public IReadOnlyList<Location> All => _all;
 
-    public Location Resolve(double latitude, double longitude, string? address, DateTime createdAt, Func<Guid> newId)
+    /// <param name="usable">If given, only locations it accepts can be joined.</param>
+    public Location Resolve(
+        double latitude,
+        double longitude,
+        string? address,
+        DateTime createdAt,
+        Func<Guid> newId,
+        Func<Location, bool>? usable = null)
     {
         var (row, column) = Cell(latitude, longitude);
         var candidates = new List<Location>();
@@ -30,7 +37,7 @@ internal sealed class LocationIndex
             {
                 if (_cells.TryGetValue((r, c), out var cell))
                 {
-                    candidates.AddRange(cell);
+                    candidates.AddRange(usable is null ? cell : cell.Where(usable));
                 }
             }
         }

@@ -22,7 +22,7 @@ namespace ForensicGraph.DataGenerator;
 /// <item>Days and hours are drawn in the city's local time and stored in UTC; nothing is created after <see cref="PeriodEnd"/>.</item>
 /// </list>
 /// </summary>
-public static class DatasetGenerator
+public static partial class DatasetGenerator
 {
     public const int PeriodDays = 730;
     public static readonly DateTime PeriodEnd = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -68,16 +68,34 @@ public static class DatasetGenerator
     /// associations are recorded: events, persons, noise and links stay the same. A lower
     /// share records a subset of the associations recorded at a higher one.
     /// </param>
+    /// <param name="chains">
+    /// Event chains for event-link prediction (<see cref="EventChainOptions"/>), or
+    /// <c>null</c> for none. Chains are added on top of the <paramref name="eventCount"/>
+    /// events from a random generator of their own: the events, persons, associations and
+    /// links of the dataset without chains stay the same; only the 50 m rule may merge a
+    /// few of its places with places of chain events.
+    /// </param>
     public static SyntheticDataset Generate(
-        int eventCount, int seed, bool officers = true, double recordedShare = DefaultRecordedShare)
+        int eventCount,
+        int seed,
+        bool officers = true,
+        double recordedShare = DefaultRecordedShare,
+        EventChainOptions? chains = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(eventCount, GeneratorArguments.MinEvents);
         ArgumentOutOfRangeException.ThrowIfNegative(recordedShare);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(recordedShare, 1);
-        return new Builder(eventCount, seed, officers, recordedShare).Build();
+        if (chains is not null)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(chains.LinkRecordedShare);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(chains.LinkRecordedShare, 1);
+        }
+
+        return new Builder(eventCount, seed, officers, recordedShare, chains).Build();
     }
 
-    private sealed class Builder(int eventCount, int seed, bool officers, double recordedShare)
+    private sealed partial class Builder(
+        int eventCount, int seed, bool officers, double recordedShare, EventChainOptions? chainOptions)
     {
         private readonly Random _rng = new(seed);
 
@@ -99,6 +117,11 @@ public static class DatasetGenerator
             CreatePools();
             PlanCrewEvents();
             PlanIndependentEvents();
+            if (chainOptions is not null)
+            {
+                PlanChains(chainOptions);
+            }
+
             return Materialize();
         }
 
@@ -319,6 +342,9 @@ public static class DatasetGenerator
             var participants = new List<EventPerson>();
             var persons = new List<Person>();
             var seen = new List<Slot>();
+
+            // Persons of chain events: kept out of the noise associations below.
+            var chainPersons = new List<Slot>();
             var together = new Dictionary<(Guid A, Guid B), (DateTime Occurred, DateTime Created)>();
 
             // The application assigns locations as events are created, so do it in that order.
@@ -330,20 +356,39 @@ public static class DatasetGenerator
                     Severity(draft.Type), place.Latitude, place.Longitude, draft.CreatedAt);
                 crimeEvent.AttachTo(locations.Resolve(place.Latitude, place.Longitude, place.Address, draft.CreatedAt, NewId));
                 events.Add(crimeEvent);
+                AddParticipants(draft, seen);
+                RecordCrewmates(draft, together);
+            }
 
+            // Chain events come second and with ids from the chain generator, so the events,
+            // places and persons above are exactly those of a dataset without chains. A chain
+            // event joins a place only if that place existed when the event was entered.
+            foreach (var draft in _chainDrafts.OrderBy(d => d.CreatedAt).ThenBy(d => d.Id))
+            {
+                var place = draft.Place;
+                var crimeEvent = CrimeEvent.Create(
+                    draft.Id, draft.PresetTitle!, draft.Type, draft.PresetDescription!, place.Address, draft.OccurredAt,
+                    draft.PresetSeverity!.Value, place.Latitude, place.Longitude, draft.CreatedAt);
+                crimeEvent.AttachTo(locations.Resolve(
+                    place.Latitude, place.Longitude, place.Address, draft.CreatedAt, () => NewId(_chain),
+                    usable: l => l.CreatedAt <= draft.CreatedAt));
+                events.Add(crimeEvent);
+                AddParticipants(draft, chainPersons);
+            }
+
+            void AddParticipants(Draft draft, List<Slot> firstSeen)
+            {
                 foreach (var (slot, role) in draft.Participants)
                 {
                     if (slot.FirstSeen is null)
                     {
                         slot.FirstSeen = draft.CreatedAt;
-                        seen.Add(slot);
+                        firstSeen.Add(slot);
                         persons.Add(CreatePerson(slot));
                     }
 
                     participants.Add(EventPerson.Create(draft.Id, slot.Id, role, draft.CreatedAt));
                 }
-
-                RecordCrewmates(draft, together);
             }
 
             var (associations, hidden, noise) = CreateAssociations(seen, together);
@@ -362,9 +407,16 @@ public static class DatasetGenerator
                 noise,
                 _series.Select(s => new SeriesTruth(s.Id, s.Crew.Id, s.Type, s.Events.Select(e => e.Id).ToList())).ToList(),
                 seen.Where(s => s.Kind == SlotKind.Officer).Select(s => s.Id).ToList(),
-                recordedShare == DefaultRecordedShare ? null : recordedShare);
+                recordedShare == DefaultRecordedShare ? null : recordedShare)
+            {
+                EventChains = chainOptions is null ? null : _chains.Select(c => c.ToTruth()).ToList(),
+                Decoys = chainOptions is null ? null : _decoys.ToList(),
+                EventLinkRecordedShare = chainOptions?.LinkRecordedShare,
+            };
 
-            return new SyntheticDataset(persons, locations.All, events, participants, CreateLinks(), associations, truth);
+            var links = CreateLinks();
+            links.AddRange(CreateChainLinks(links));
+            return new SyntheticDataset(persons, locations.All, events, participants, links, associations, truth);
         }
 
         private static void RecordCrewmates(
@@ -621,11 +673,13 @@ public static class DatasetGenerator
         }
 
         /// <summary>A weighted hour and a minute of a local calendar day, converted to UTC.</summary>
-        private DateTime AtRandomHour(City city, DateTime localDay)
+        private DateTime AtRandomHour(City city, DateTime localDay) => AtRandomHour(city, localDay, _rng);
+
+        private static DateTime AtRandomHour(City city, DateTime localDay, Random rng)
         {
             var local = DateTime.SpecifyKind(localDay.Date, DateTimeKind.Unspecified)
-                .AddHours(Catalog.Hours.Next(_rng))
-                .AddMinutes(_rng.Next(60));
+                .AddHours(Catalog.Hours.Next(rng))
+                .AddMinutes(rng.Next(60));
             if (city.TimeZone.IsInvalidTime(local))
             {
                 // The hour skipped when clocks go forward in spring.
@@ -638,22 +692,26 @@ public static class DatasetGenerator
         private Place PickPlace(City city) =>
             _rng.Chance(HotSpotShare) ? Near(_hotSpots[city].Next(_rng), HotSpotMeters, address: null) : RandomPlace(city);
 
-        private Place RandomPlace(City city)
+        private Place RandomPlace(City city) => RandomPlace(city, _rng);
+
+        private static Place RandomPlace(City city, Random rng, double radiusShare = 1)
         {
-            var distance = city.RadiusDegrees * Math.Sqrt(_rng.NextDouble());
-            var angle = _rng.NextDouble() * 2 * Math.PI;
+            var distance = city.RadiusDegrees * radiusShare * Math.Sqrt(rng.NextDouble());
+            var angle = rng.NextDouble() * 2 * Math.PI;
             var latitude = city.Latitude + (distance * Math.Sin(angle));
             var longitude = city.Longitude + (distance * Math.Cos(angle) / Math.Cos(city.Latitude * Math.PI / 180));
-            var street = _rng.Pick(city.Streets);
+            var street = rng.Pick(city.Streets);
             return new Place(
-                Math.Round(latitude, 6), Math.Round(longitude, 6), street, $"{street} {_rng.Next(1, 120)}, {city.Name}");
+                Math.Round(latitude, 6), Math.Round(longitude, 6), street, $"{street} {rng.Next(1, 120)}, {city.Name}");
         }
 
         /// <summary>A point up to <paramref name="maxMeters"/> from the anchor, on the same street.</summary>
-        private Place Near(Place anchor, double maxMeters, string? address)
+        private Place Near(Place anchor, double maxMeters, string? address) => Near(anchor, maxMeters, address, _rng);
+
+        private static Place Near(Place anchor, double maxMeters, string? address, Random rng)
         {
-            var meters = maxMeters * Math.Sqrt(_rng.NextDouble());
-            var angle = _rng.NextDouble() * 2 * Math.PI;
+            var meters = maxMeters * Math.Sqrt(rng.NextDouble());
+            var angle = rng.NextDouble() * 2 * Math.PI;
             var latitude = anchor.Latitude + (meters * Math.Sin(angle) / MetersPerDegree);
             var longitude = anchor.Longitude
                 + (meters * Math.Cos(angle) / (MetersPerDegree * Math.Cos(anchor.Latitude * Math.PI / 180)));
@@ -666,10 +724,12 @@ public static class DatasetGenerator
         }
 
         /// <summary>A version 4 GUID taken from the seeded generator, so ids repeat with the seed.</summary>
-        private Guid NewId()
+        private Guid NewId() => NewId(_rng);
+
+        private static Guid NewId(Random rng)
         {
             Span<byte> bytes = stackalloc byte[16];
-            _rng.NextBytes(bytes);
+            rng.NextBytes(bytes);
             bytes[7] = (byte)((bytes[7] & 0x0F) | 0x40);
             bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
             return new Guid(bytes);
@@ -734,6 +794,11 @@ public static class DatasetGenerator
         public DateTime OccurredAt { get; } = occurredAt;
         public DateTime CreatedAt { get; } = createdAt;
         public bool InSeries { get; set; }
+
+        /// <summary>Set for chain events, whose texts come from the chain generator.</summary>
+        public string? PresetTitle { get; init; }
+        public string? PresetDescription { get; init; }
+        public int? PresetSeverity { get; init; }
         public IReadOnlyList<(Slot Person, EventRole Role)> Participants => _participants;
 
         /// <summary>Adds the person unless they already take part; one role per person and event.</summary>

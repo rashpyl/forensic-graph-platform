@@ -14,6 +14,9 @@ export const eventTypeLabels: Record<EventType, string> = {
   vandalism: 'Vandalism',
   publicDisorder: 'Public disorder',
   homicide: 'Homicide',
+  trafficOffense: 'Traffic offense',
+  vehicleTheft: 'Vehicle theft',
+  harassment: 'Harassment',
   other: 'Other',
 }
 

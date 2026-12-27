@@ -155,7 +155,7 @@ public class CrimeEventTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(11)]
+    [InlineData(14)]
     public void Create_WithUnknownEventType_Throws(int eventType)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => CrimeEvent.Create(

@@ -41,6 +41,20 @@ public sealed class GeneratorArgumentsTests
     }
 
     [Fact]
+    public void Reads_event_chain_options_and_names_their_truth_files()
+    {
+        var chains = GeneratorArguments.Parse(["--events", "500", "--event-chains", "--connection", "Host=x"]);
+        var linked = GeneratorArguments.Parse(
+            ["--events", "500", "--event-chains", "--event-link-recorded-share", "0.3", "--connection", "Host=x"]);
+
+        Assert.Equal(new EventChainOptions(0.5), chains!.Chains);
+        Assert.Equal("data/synthetic/ground_truth-500-seed42-chains.json", chains.TruthPath);
+        Assert.Equal(new EventChainOptions(0.3), linked!.Chains);
+        Assert.Equal("data/synthetic/ground_truth-500-seed42-chains-linked0.3.json", linked.TruthPath);
+        Assert.Null(GeneratorArguments.Parse(["--events", "500", "--connection", "Host=x"])!.Chains);
+    }
+
+    [Fact]
     public void Help_returns_null() => Assert.Null(GeneratorArguments.Parse(["--help"]));
 
     [Theory]
@@ -54,6 +68,8 @@ public sealed class GeneratorArgumentsTests
     [InlineData("--connection", "Host=x", "--events", "100", "--seed", "-1")]
     [InlineData("--connection", "Host=x", "--events", "100", "--fast")]
     [InlineData("--connection", "--events", "100")]
+    [InlineData("--connection", "Host=x", "--events", "100", "--event-link-recorded-share", "0.3")]
+    [InlineData("--connection", "Host=x", "--events", "100", "--event-chains", "--event-link-recorded-share", "2")]
     public void Rejects_invalid_input(params string[] args) =>
         Assert.Throws<ArgumentException>(() => GeneratorArguments.Parse(args));
 }

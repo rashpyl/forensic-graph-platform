@@ -39,6 +39,9 @@ export type EventType =
   | 'vandalism'
   | 'publicDisorder'
   | 'homicide'
+  | 'trafficOffense'
+  | 'vehicleTheft'
+  | 'harassment'
   | 'other'
 
 export interface CrimeEventDto {

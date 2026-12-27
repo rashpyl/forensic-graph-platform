@@ -10,7 +10,8 @@ many points, and as labelled data for link prediction later. The same
 ```bash
 dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
   --connection "Host=localhost;Port=5433;Database=forensic_bench;Username=forensic;Password=forensic" \
-  --events 10000 --seed 42 [--wipe] [--truth path.json] [--no-officers] [--recorded-share 0.7]
+  --events 10000 --seed 42 [--wipe] [--truth path.json] [--no-officers] [--recorded-share 0.7] \
+  [--event-chains [--event-link-recorded-share 0.5]]
 ```
 
 | Option | Meaning |
@@ -22,6 +23,8 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 | `--truth` | Where to write the ground truth. Default `data/synthetic/ground_truth-<events>-seed<seed>.json` (with `-no-officers` when officers are left out), relative to the current directory; the folder is created if needed. |
 | `--no-officers` | Leave police officers out. Everything else (events, other people, associations, ids) stays the same as with officers. |
 | `--recorded-share` | Share of crew associations that are recorded, 0 to 1, default `0.7`. Only for sensitivity experiments; everything except which crew associations are recorded stays the same, and the truth file gets the suffix `-recorded<share>`. |
+| `--event-chains` | Add event chains for event-link prediction and their decoys (see [Event chains](#event-chains)), on top of `--events`. The truth file gets the suffix `-chains`. |
+| `--event-link-recorded-share` | Share of chain links that are recorded, 0 to 1, default `0.5`; needs `--event-chains`. The truth file gets the suffix `-chains-linked<share>`. |
 
 Exit codes: `0` done, `1` the database already has events, persons or
 locations and `--wipe` was not given, `2` invalid options.
@@ -102,6 +105,39 @@ So that "has an association" does not simply mean "same crew":
 - one false lead per 100 events: a link between unrelated events in the same
   city.
 
+## Event chains
+
+With `--event-chains` the generator adds events that belong together although they
+**share no person**, so no path in the graph connects them: what links them is time,
+place, type and the text of the description. The numbers are per 10 000 events
+(at least one of each); all texts are in English.
+
+| Scenario | Events | What links them |
+|---|---|---|
+| `getawayCar` (30) | A car is stolen (`vehicleTheft`, hours to ~6 months earlier, mostly within two weeks; 70 % in the same city), a shop is broken into at night (`burglary`), and a traffic camera records the same car speeding 1–15 minutes later, 0.3–3 km away (`trafficOffense`). | Place and time of burglary and speeding; the car (colour, model, body, sometimes a detail or part of the plate) in theft and speeding. |
+| `courier` (25) | 1–3 phone scams of pensioners in one city (`fraud`) with a courier in the same car, then a parking ticket for that car in another city, 90 % in another country, 1–30 days later. | The car in the text; the order of the dates. |
+| `stalking` (12) | One stalker, 2–3 victims in one city who do not know each other. Per victim a complaint and 4–8 days of episodes (`harassment`): the messages were sent from an iPhone via the public Wi-Fi of one of the stalker's 3–5 cafés or libraries, in his morning and evening hours. | Type, wording, city, the venues and the hours. Links between episodes of one victim (one case) are always recorded; links between victims never. |
+| `stolenGoods` (30) | An apartment burglary with a distinctive item (serial number or engraving), offered for sale online or at a pawn shop 2–20 days later (`other`). | The item in the text; the order. |
+| `skimming` (15) | 3–8 card frauds against different victims who all used the same ATM a few days earlier, sometimes a report of the device found on it (`fraud`). | The ATM, named only in the text. |
+
+Every chain link (for example burglary–speeding and theft–speeding) is recorded as
+an event link with the probability `--event-link-recorded-share` (default 0.5); the
+others are what event-link prediction should find. One draw per link: a lower share
+records a subset of the links recorded at a higher one, and nothing else changes.
+
+**Decoys** look like chains but are not: about 470 traffic offences, car thefts and
+thefts from cars with the same common cars; 30 night shop burglaries with a speeding
+car close by within 30 minutes; iPhones stolen in the same cafés and harassment
+complaints mentioning public Wi-Fi; burglaries and sale listings with the same items
+but no mark; frauds naming a bank's ATM; phone scams with a courier car that is never
+seen again. Chains and decoys use the same wording, so the template of a text does not
+tell which is which.
+
+Chains come from a random generator of their own and are placed after the base
+dataset: the events, persons, places, associations and links of the same command
+without `--event-chains` stay exactly the same (checked by the tests). A chain event
+joins an existing place only if that place existed when the event was entered.
+
 ## `ground_truth.json`
 
 ```jsonc
@@ -122,7 +158,14 @@ So that "has an association" does not simply mean "same crew":
   "noiseAssociations": [ { "personAId": "…", "personBId": "…", "type": "friend" } ],  // recorded, not crew
   "series": [ { "id": 1, "crewId": 1, "eventType": "burglary", "events": [ "…" ] } ],
   "officers": [ "…" ],                        // empty with --no-officers
-  "recordedShare": 0.3                        // only when --recorded-share is not 0.7
+  "recordedShare": 0.3,                       // only when --recorded-share is not 0.7
+  "eventChains": [                            // only with --event-chains
+    { "id": 1, "scenario": "getawayCar", "note": "grey Kia Sportage SUV; stolen 52 days before the burglary.",
+      "events": [ "…" ],                      // by time
+      "links": [ { "fromEventId": "…", "toEventId": "…", "recorded": false } ] }
+  ],
+  "decoys": [ { "kind": "nearbyBurglaryAndSpeeding", "events": [ "…", "…" ] } ],
+  "eventLinkRecordedShare": 0.5
 }
 ```
 

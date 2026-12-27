@@ -13,7 +13,8 @@ public sealed record GeneratorArguments(
     bool Wipe,
     string TruthPath,
     bool Officers,
-    double RecordedShare = DatasetGenerator.DefaultRecordedShare)
+    double RecordedShare = DatasetGenerator.DefaultRecordedShare,
+    EventChainOptions? Chains = null)
 {
     public const int MinEvents = 10;
     public const int MaxEvents = 1_000_000;
@@ -33,6 +34,12 @@ public sealed record GeneratorArguments(
           --no-officers          leave police officers out of the events
           --recorded-share <x>   share of crew associations that are recorded, 0 to 1,
                                  default 0.7; only for sensitivity experiments
+          --event-chains         add event chains for event-link prediction (getaway
+                                 car, courier, stalking, stolen goods, skimming) and
+                                 decoys, on top of --events
+          --event-link-recorded-share <x>
+                                 share of chain links that are recorded, 0 to 1,
+                                 default 0.5; needs --event-chains
           --help                 show this text
         """;
 
@@ -46,6 +53,8 @@ public sealed record GeneratorArguments(
         string? truthPath = null;
         var officers = true;
         var recordedShare = DatasetGenerator.DefaultRecordedShare;
+        var chains = false;
+        double? linkShare = null;
 
         for (var i = 0; i < args.Count; i++)
         {
@@ -74,6 +83,12 @@ public sealed record GeneratorArguments(
                 case "--recorded-share":
                     recordedShare = Share(args, ref i);
                     break;
+                case "--event-chains":
+                    chains = true;
+                    break;
+                case "--event-link-recorded-share":
+                    linkShare = Share(args, ref i);
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
@@ -94,24 +109,43 @@ public sealed record GeneratorArguments(
             throw new ArgumentException($"--events must be between {MinEvents} and {MaxEvents}.");
         }
 
+        if (linkShare is not null && !chains)
+        {
+            throw new ArgumentException("--event-link-recorded-share needs --event-chains.");
+        }
+
+        var chainOptions = chains
+            ? new EventChainOptions(linkShare ?? EventChainOptions.DefaultLinkRecordedShare)
+            : null;
         return new GeneratorArguments(
             connection,
             count,
             seed,
             wipe,
-            truthPath ?? DefaultTruthPath(count, seed, officers, recordedShare),
+            truthPath ?? DefaultTruthPath(count, seed, officers, recordedShare, chainOptions),
             officers,
-            recordedShare);
+            recordedShare,
+            chainOptions);
     }
 
     /// <summary>One file per dataset, so generating another size does not overwrite it.</summary>
     public static string DefaultTruthPath(
-        int events, int seed, bool officers, double recordedShare = DatasetGenerator.DefaultRecordedShare)
+        int events,
+        int seed,
+        bool officers,
+        double recordedShare = DatasetGenerator.DefaultRecordedShare,
+        EventChainOptions? chains = null)
     {
         var share = recordedShare == DatasetGenerator.DefaultRecordedShare
             ? ""
             : "-recorded" + recordedShare.ToString("0.##", CultureInfo.InvariantCulture);
-        return $"{DefaultTruthDirectory}/ground_truth-{events}-seed{seed}{(officers ? "" : "-no-officers")}{share}.json";
+        var chainPart = chains switch
+        {
+            null => "",
+            { LinkRecordedShare: EventChainOptions.DefaultLinkRecordedShare } => "-chains",
+            _ => "-chains-linked" + chains.LinkRecordedShare.ToString("0.##", CultureInfo.InvariantCulture),
+        };
+        return $"{DefaultTruthDirectory}/ground_truth-{events}-seed{seed}{(officers ? "" : "-no-officers")}{share}{chainPart}.json";
     }
 
     private static string Value(IReadOnlyList<string> args, ref int i)

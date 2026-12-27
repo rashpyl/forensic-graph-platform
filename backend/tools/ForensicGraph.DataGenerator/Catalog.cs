@@ -137,6 +137,9 @@ internal static class Catalog
         [EventType.PublicDisorder] = (1, 3),
         [EventType.Homicide] = (5, 5),
         [EventType.Other] = (1, 3),
+        [EventType.TrafficOffense] = (1, 2),
+        [EventType.VehicleTheft] = (2, 3),
+        [EventType.Harassment] = (2, 4),
     };
 
     public static readonly Dictionary<EventType, string[]> Titles = new()
@@ -151,6 +154,9 @@ internal static class Catalog
         [EventType.PublicDisorder] = ["Disturbance at a night club", "Noise and fighting in the street", "Disorder at a football match"],
         [EventType.Homicide] = ["Body found in an apartment", "Fatal stabbing"],
         [EventType.Other] = ["Suspicious person reported", "Abandoned vehicle", "Trespassing on a construction site"],
+        [EventType.TrafficOffense] = ["Speeding recorded by a traffic camera", "Illegal parking", "Red light violation"],
+        [EventType.VehicleTheft] = ChainCatalog.VehicleTheftTitles,
+        [EventType.Harassment] = ChainCatalog.HarassmentTitles,
     };
 
     /// <summary>Description templates; <c>{street}</c>, <c>{city}</c> and <c>{time}</c> are filled in.</summary>
@@ -205,6 +211,12 @@ internal static class Catalog
             "Report from {street}, {city}, at about {time}; patrol checked the area.",
             "Caller from {street} in {city} reported unusual activity at {time}.",
         ],
+
+        // The three types below come only from event chains and their decoys, which write
+        // their own descriptions (DatasetGenerator.Chains.cs); these are fallbacks.
+        [EventType.TrafficOffense] = ["Traffic offence recorded on {street}, {city}, at {time}."],
+        [EventType.VehicleTheft] = ["A car was reported stolen from {street}, {city}, at about {time}."],
+        [EventType.Harassment] = ["A person from {city} reported being harassed; report filed at {time}."],
     };
 
     /// <summary>Appended to events of a series, as an investigator would note it.</summary>

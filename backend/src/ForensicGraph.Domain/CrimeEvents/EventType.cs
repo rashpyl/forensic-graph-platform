@@ -16,4 +16,12 @@ public enum EventType
     PublicDisorder = 8,
     Homicide = 9,
     Other = 10,
+
+    /// <summary>Speeding, illegal parking or another traffic violation, often recorded by a camera.</summary>
+    TrafficOffense = 11,
+
+    VehicleTheft = 12,
+
+    /// <summary>Stalking, threatening messages, doxing and other harassment, also online.</summary>
+    Harassment = 13,
 }

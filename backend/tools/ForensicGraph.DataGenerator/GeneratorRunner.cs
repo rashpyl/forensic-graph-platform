@@ -46,7 +46,8 @@ public static class GeneratorRunner
         }
 
         var stopwatch = Stopwatch.StartNew();
-        var dataset = DatasetGenerator.Generate(options.Events, options.Seed, options.Officers, options.RecordedShare);
+        var dataset = DatasetGenerator.Generate(
+            options.Events, options.Seed, options.Officers, options.RecordedShare, options.Chains);
         var generated = stopwatch.Elapsed;
         await DatasetWriter.WriteAsync(db, dataset, options.Wipe, cancellationToken);
         var written = stopwatch.Elapsed - generated;
@@ -64,6 +65,13 @@ public static class GeneratorRunner
             $"Ground truth: {truth.Crews.Count} crews, {truth.Series.Count} series, "
             + $"{truth.HiddenAssociations.Count} hidden and {truth.NoiseAssociations.Count} noise associations, "
             + $"{truth.Officers.Count} officers -> {Path.GetFullPath(options.TruthPath)}");
+        if (truth.EventChains is { } chains)
+        {
+            var links = chains.SelectMany(c => c.Links).ToList();
+            await output.WriteLineAsync(
+                $"Event chains: {chains.Count} ({string.Join(", ", chains.GroupBy(c => c.Scenario).Select(g => $"{g.Key} {g.Count()}"))}), "
+                + $"{links.Count(l => l.Recorded)} of {links.Count} links recorded, {truth.Decoys!.Sum(d => d.Events.Count)} decoy events.");
+        }
         return Success;
     }
 }
