@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
-import GraphCanvas from '@/components/GraphCanvas.vue'
+import GraphCanvas, { type PredictedEdge } from '@/components/GraphCanvas.vue'
 import GraphNodeCard from '@/components/GraphNodeCard.vue'
 import PersonSuggestion from '@/components/PersonSuggestion.vue'
 import { DEFAULT_PATH_DEPTH, MAX_NODES, NEIGHBORHOOD_LIMIT, PATH_DEPTHS, useGraphStore } from '@/stores/graph'
@@ -15,7 +15,10 @@ import {
   nodeColors,
   nodeTypeLabels,
   nodeTypes,
+  predictedColor,
 } from '@/composables/useGraphStyle'
+import { graphApi } from '@/services/graphApi'
+import { formatApiError } from '@/services/apiError'
 import { severityColors, severityLabels } from '@/composables/useSeverity'
 import type { GraphEdgeType, GraphNodeType, PersonDto, PersonListItemDto } from '@/types/api'
 
@@ -135,6 +138,49 @@ onMounted(() => window.addEventListener('keydown', onKeydown))
 const visibleNodeTypes = ref<GraphNodeType[]>([...nodeTypes])
 const visibleEdgeTypes = ref<GraphEdgeType[]>([...edgeTypes])
 const legendOpen = ref(true)
+
+// ── Predicted links ────────────────────────────────────────────────────────
+/** Pairs drawn at most; the server ranks them by score. */
+const PREDICTED_LIMIT = 10
+const showPredicted = ref(false)
+const predictedEdges = ref<PredictedEdge[]>([])
+const predictedError = ref<string | null>(null)
+let predictedRequest = 0
+
+/** Persons on screen, as a stable key: the request is repeated only when the set changes. */
+const personIdsKey = computed(() =>
+  nodeList.value
+    .filter((n) => n.type === 'person')
+    .map((n) => n.entityId)
+    .sort()
+    .join(','),
+)
+
+async function loadPredicted(): Promise<void> {
+  const current = ++predictedRequest
+  predictedError.value = null
+  const ids = personIdsKey.value ? personIdsKey.value.split(',') : []
+  if (!showPredicted.value || ids.length < 2) {
+    predictedEdges.value = []
+    return
+  }
+  try {
+    const links = await graphApi.suggestions(ids, PREDICTED_LIMIT)
+    if (current !== predictedRequest) return
+    predictedEdges.value = links.map((l) => ({
+      id: `predicted:${l.personAId}:${l.suggestion.personId}`,
+      source: `person:${l.personAId}`,
+      target: `person:${l.suggestion.personId}`,
+      suggestion: l.suggestion,
+    }))
+  } catch (err) {
+    if (current !== predictedRequest) return
+    predictedEdges.value = []
+    predictedError.value = formatApiError(err)
+  }
+}
+
+watch([showPredicted, personIdsKey], loadPredicted)
 
 /** The lines the card lists: those on screen, after the filters. */
 const cardEdges = computed(() =>
@@ -278,8 +324,11 @@ onBeforeUnmount(() => {
             </label>
           </fieldset>
 
-          <label class="check" title="Available after the ML module">
-            <input type="checkbox" disabled />
+          <label
+            class="check"
+            :title="`Up to ${PREDICTED_LIMIT} suggested associations between persons on screen (dashed). Hypotheses, not recorded data.`"
+          >
+            <input v-model="showPredicted" type="checkbox" />
             Predicted links
           </label>
 
@@ -304,6 +353,7 @@ onBeforeUnmount(() => {
             :highlighted-edge-id="highlightedEdgeId"
             :highlighted-node-id="highlightedNodeId"
             :picking="pathSource !== null"
+            :predicted-edges="predictedEdges"
             @select="onSelect"
             @expand="expand"
           />
@@ -359,6 +409,13 @@ onBeforeUnmount(() => {
               {{ actionError }}
               <button class="icon-btn" aria-label="Dismiss" @click="actionError = null">✕</button>
             </div>
+            <div v-if="showPredicted && !predictedError && !predictedEdges.length && !isLoading" class="banner">
+              No predicted links between the persons on screen.
+            </div>
+            <div v-if="predictedError" class="banner error">
+              Could not load predicted links: {{ predictedError }}
+              <button class="icon-btn" aria-label="Dismiss" @click="predictedError = null">✕</button>
+            </div>
             <div v-if="exportError" class="banner error">
               {{ exportError }}
               <button class="icon-btn" aria-label="Dismiss" @click="exportError = null">✕</button>
@@ -394,6 +451,9 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="t in edgeTypes" :key="t" class="legend-row">
               <span class="line" :style="{ background: edgeColors[t] }" /> {{ edgeTypeLabels[t] }}
+            </div>
+            <div v-if="showPredicted" class="legend-row">
+              <span class="line dashed" :style="{ borderColor: predictedColor }" /> Predicted link (hypothesis)
             </div>
             <div class="legend-row muted"><span class="badge">+N</span> neighbours not shown</div>
             <div class="legend-hint muted">Double-click a node to expand it. Up to {{ MAX_NODES }} nodes.</div>
@@ -650,6 +710,7 @@ select:focus {
 .severity-scale { display: inline-flex; gap: 2px; margin-left: 4px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; }
 .line { display: inline-block; width: 16px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.line.dashed { height: 0; border-radius: 0; border-top: 2px dashed; background: none; }
 
 .badge {
   padding: 0 5px;

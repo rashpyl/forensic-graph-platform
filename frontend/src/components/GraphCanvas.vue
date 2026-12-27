@@ -10,17 +10,27 @@ import fcose from 'cytoscape-fcose'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { colorForSeverity } from '@/composables/useSeverity'
-import { edgeColors, edgeTypeLabels, graphBackground, nodeColors } from '@/composables/useGraphStyle'
+import { edgeColors, edgeTypeLabels, graphBackground, nodeColors, predictedColor } from '@/composables/useGraphStyle'
 import { labelForAssociationType, labelForConfidence } from '@/composables/useAssociationType'
 import { labelForEventRole } from '@/composables/useEventRole'
 import type { GraphPath } from '@/stores/graph'
-import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto, GraphNodeType } from '@/types/api'
+import SuggestionExplanation from './SuggestionExplanation.vue'
+import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto, GraphNodeType, LinkSuggestionDto } from '@/types/api'
+
+/** A suggested association drawn as a dashed line between two persons on screen. */
+export interface PredictedEdge {
+  id: string
+  source: string
+  target: string
+  suggestion: LinkSuggestionDto
+}
 
 /**
  * Draws the graph with Cytoscape and the fCoSE layout. The parent owns the data
  * (the graph store); this component only mirrors it: new nodes appear next to a
  * neighbour already on screen and the layout runs again, removed ones disappear,
- * and nothing moves when only labels or badges change.
+ * and nothing moves when only labels or badges change. Predicted links are drawn
+ * dashed and take no part in the layout, so switching them on moves nothing.
  */
 
 cytoscape.use(fcose)
@@ -40,6 +50,8 @@ const props = defineProps<{
   highlightedNodeId: string | null
   /** Picking the end of a path: the cursor becomes a crosshair. */
   picking: boolean
+  /** Suggested associations to draw; empty when the "Predicted links" switch is off. */
+  predictedEdges: PredictedEdge[]
 }>()
 
 const emit = defineEmits<{
@@ -124,6 +136,10 @@ function edgeData(e: GraphEdgeDto): ElementDefinition['data'] {
   }
 }
 
+function predictedData(e: PredictedEdge): ElementDefinition['data'] {
+  return { id: e.id, source: e.source, target: e.target, kind: 'predicted', label: '' }
+}
+
 // ── Style ──────────────────────────────────────────────────────────────────
 const style: StylesheetJson = [
   {
@@ -197,7 +213,17 @@ const style: StylesheetJson = [
   },
   // Cytoscape's grey box while an element is pressed; the selection has its own border.
   { selector: 'node:active, edge:active', style: { 'overlay-opacity': 0 } },
-  // No dashed lines: they are kept for links predicted by the ML module.
+  // Dashed lines are used only for predicted links: a hypothesis, not a recorded edge.
+  {
+    selector: 'edge[kind = "predicted"]',
+    style: {
+      'line-color': predictedColor,
+      'line-style': 'dashed',
+      'line-dash-pattern': [6, 4],
+      width: 2,
+      opacity: 0.85,
+    },
+  },
   { selector: '.faded, .off-path', style: { opacity: 0.15 } },
   { selector: '.filtered', style: { display: 'none' } },
 ]
@@ -207,7 +233,7 @@ function sync(): void {
   if (!cy) return
   const core = cy
   const nodeIds = new Set(props.nodes.map((n) => n.id))
-  const edgeIds = new Set(props.edges.map((e) => e.id))
+  const edgeIds = new Set([...props.edges, ...props.predictedEdges].map((e) => e.id))
   const added: ElementDefinition[] = []
   let startsEmpty = false
   const spread = Math.sqrt(props.nodes.length) * 80
@@ -228,6 +254,11 @@ function sync(): void {
     }
     for (const e of props.edges) {
       if (core.getElementById(e.id).empty()) added.push({ group: 'edges', data: edgeData(e) })
+    }
+    for (const e of props.predictedEdges) {
+      if (core.getElementById(e.id).empty() && nodeIds.has(e.source) && nodeIds.has(e.target)) {
+        added.push({ group: 'edges', data: predictedData(e) })
+      }
     }
     core.add(added)
     applyClasses()
@@ -274,7 +305,8 @@ function applyClasses(): void {
       n.toggleClass('off-path', props.path !== null && !pathNodes.has(n.id()))
     })
     cy!.edges().forEach((e) => {
-      e.toggleClass('filtered', !props.visibleEdgeTypes.includes(e.data('kind')))
+      const kind = e.data('kind')
+      e.toggleClass('filtered', kind !== 'predicted' && !props.visibleEdgeTypes.includes(kind))
       e.toggleClass('highlighted', e.id() === props.highlightedEdgeId)
       e.toggleClass('on-path', pathEdges.has(e.id()))
       e.toggleClass('off-path', props.path !== null && !pathEdges.has(e.id()))
@@ -297,11 +329,12 @@ function runLayout(randomize: boolean): void {
     idealEdgeLength: 90,
     nodeRepulsion: 8000,
   }
-  layout = cy.layout(options)
+  // Predicted links must not pull persons together: the picture would suggest more than the data says.
+  layout = cy.elements().not('edge[kind = "predicted"]').layout(options)
   layout.run()
 }
 
-watch(() => [props.nodes, props.edges, props.hiddenNeighbours], sync)
+watch(() => [props.nodes, props.edges, props.hiddenNeighbours, props.predictedEdges], sync)
 watch(
   () => [
     props.centerId,
@@ -337,6 +370,11 @@ const tooltip = ref<{ edgeId: string; x: number; y: number } | null>(null)
 const tooltipEdge = computed(() => {
   const id = tooltip.value?.edgeId
   return id ? props.edges.find((e) => e.id === id) ?? null : null
+})
+
+const tooltipPredicted = computed(() => {
+  const id = tooltip.value?.edgeId
+  return id ? props.predictedEdges.find((e) => e.id === id) ?? null : null
 })
 
 function nodeName(id: string): string {
@@ -420,7 +458,23 @@ defineExpose({ fit, relayout, exportPng })
   <div class="graph-canvas">
     <div ref="container" class="cy" :class="{ picking }" />
     <div
-      v-if="tooltip && tooltipEdge"
+      v-if="tooltip && tooltipPredicted"
+      class="edge-tooltip predicted"
+      :style="{ left: `${tooltip.x + 12}px`, top: `${tooltip.y + 12}px` }"
+      role="tooltip"
+    >
+      <div class="tooltip-title">Predicted link — hypothesis</div>
+      <div class="tooltip-ends">
+        {{ nodeName(tooltipPredicted.source) }} — {{ nodeName(tooltipPredicted.target) }}
+      </div>
+      <SuggestionExplanation
+        :suggestion="tooltipPredicted.suggestion"
+        :person-name="nodeName(tooltipPredicted.source)"
+      />
+      <div class="tooltip-note">Not recorded. Check it and confirm or dismiss it on the Persons page.</div>
+    </div>
+    <div
+      v-else-if="tooltip && tooltipEdge"
       class="edge-tooltip"
       :style="{ left: `${tooltip.x + 12}px`, top: `${tooltip.y + 12}px` }"
       role="tooltip"
@@ -485,6 +539,12 @@ defineExpose({ fit, relayout, exportPng })
 
 .tooltip-row { color: #e2e8f0; }
 .tooltip-label { color: #94a3b8; margin-right: 4px; }
+
+.edge-tooltip.predicted {
+  max-width: 340px;
+  border-style: dashed;
+  border-color: #f472b6;
+}
 
 .tooltip-note {
   margin-top: 4px;

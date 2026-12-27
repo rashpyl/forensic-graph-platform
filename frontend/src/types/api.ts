@@ -144,6 +144,48 @@ export interface PersonAssociationWriteDto {
   version?: number
 }
 
+/**
+ * How two persons are connected in the suggestion graph: a recorded association
+ * and/or events in which both were Suspect or Perpetrator.
+ */
+export interface PersonLinkDto {
+  associationType?: AssociationType | null
+  sharedOffenceEvents: number
+}
+
+/** A common contact behind a suggestion and its Adamic–Adar weight, 1 / ln(contacts). */
+export interface CommonContactDto {
+  personId: string
+  personName: string
+  weight: number
+  /** Link between the person the suggestion is for and this contact. */
+  toPerson: PersonLinkDto
+  /** Link between the suggested person and this contact. */
+  toSuggested: PersonLinkDto
+}
+
+/**
+ * A suggested association: computed on request, never stored. A hypothesis for an
+ * analyst to check, not a recorded fact.
+ */
+export interface LinkSuggestionDto {
+  personId: string
+  personName: string
+  /** Adamic–Adar score: the sum of the weights of all common contacts. */
+  score: number
+  /** Events in which both persons were Suspect or Perpetrator. */
+  sharedOffenceEvents: number
+  commonContactCount: number
+  /** The strongest common contacts (at most 5). */
+  commonContacts: CommonContactDto[]
+}
+
+/** A suggestion between two persons shown in the graph; `suggestion` describes the other person. */
+export interface PredictedLinkDto {
+  personAId: string
+  suggestion: LinkSuggestionDto
+}
+
 export interface LocationEventDto {
   id: string
   title: string

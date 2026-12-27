@@ -1,5 +1,5 @@
 import apiClient from './apiClient'
-import type { GraphDto, GraphPathDto } from '@/types/api'
+import type { GraphDto, GraphPathDto, PredictedLinkDto } from '@/types/api'
 
 /**
  * Thin wrapper around the read-only /api/graph surface. Nodes are addressed as
@@ -23,6 +23,15 @@ export const graphApi = {
     const { data } = await apiClient.get<GraphPathDto>('/api/graph/path', {
       params: { from, to, maxDepth, ...(ignorePlacesAndOfficers ? { ignorePlacesAndOfficers } : {}) },
     })
+    return data
+  },
+
+  /**
+   * The best `limit` (1–100) suggested associations among the given persons (at most 300),
+   * one per pair. A read sent as POST because the id list does not fit into a URL.
+   */
+  async suggestions(personIds: string[], limit = 20): Promise<PredictedLinkDto[]> {
+    const { data } = await apiClient.post<PredictedLinkDto[]>('/api/graph/suggestions', { personIds, limit })
     return data
   },
 }

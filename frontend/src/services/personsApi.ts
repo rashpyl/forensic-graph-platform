@@ -1,5 +1,6 @@
 import apiClient from './apiClient'
 import type {
+  LinkSuggestionDto,
   PagedResult,
   PersonAssociationDto,
   PersonAssociationWriteDto,
@@ -13,6 +14,8 @@ import type {
  * Thin wrapper around the /api/persons surface.
  * <c>list({ q })</c> doubles as the autocomplete backend for the map UI.
  * Associations are addressed by the other person's id, in either direction.
+ * Suggestions are computed by the server on every request and never stored;
+ * confirming one is an ordinary addAssociation, dismissing one hides the pair.
  */
 export const personsApi = {
   async list(query: PersonListQuery = {}): Promise<PagedResult<PersonListItemDto>> {
@@ -65,5 +68,20 @@ export const personsApi = {
 
   async removeAssociation(id: string, otherId: string): Promise<void> {
     await apiClient.delete(`/api/persons/${id}/associations/${otherId}`)
+  },
+
+  async listSuggestions(id: string, limit = 10): Promise<LinkSuggestionDto[]> {
+    const { data } = await apiClient.get<LinkSuggestionDto[]>(`/api/persons/${id}/suggestions`, {
+      params: { limit },
+    })
+    return data
+  },
+
+  async dismissSuggestion(id: string, otherId: string, reason: string | null): Promise<void> {
+    await apiClient.post(`/api/persons/${id}/suggestions/${otherId}/dismissal`, { reason })
+  },
+
+  async restoreSuggestion(id: string, otherId: string): Promise<void> {
+    await apiClient.delete(`/api/persons/${id}/suggestions/${otherId}/dismissal`)
   },
 }

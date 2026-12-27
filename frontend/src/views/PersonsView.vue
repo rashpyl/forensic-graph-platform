@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatApiError } from '@/services/apiError'
 import PersonAssociations from '@/components/PersonAssociations.vue'
+import PossibleAssociations from '@/components/PossibleAssociations.vue'
 import type { PersonDto } from '@/types/api'
 
 /**
@@ -33,6 +34,7 @@ const openError = ref<string | null>(null)
 const expanded = ref(new Set<string>())
 /** Per-person counter; bumping it makes that person's association list reload. */
 const refreshKeys = ref<Record<string, number>>({})
+const suggestionKeys = ref<Record<string, number>>({})
 const confirmingDeleteId = ref<string | null>(null)
 const isDeleting = ref(false)
 
@@ -84,6 +86,21 @@ function refreshAssociations(ids: string[]): void {
   for (const id of ids) {
     refreshKeys.value[id] = (refreshKeys.value[id] ?? 0) + 1
   }
+}
+
+function refreshSuggestions(ids: string[]): void {
+  for (const id of ids) {
+    suggestionKeys.value[id] = (suggestionKeys.value[id] ?? 0) + 1
+  }
+}
+
+/**
+ * A recorded association changes the suggestions of both persons and of everyone who
+ * shares a contact with them; the open rows are few, so all of them are reloaded.
+ */
+function associationsChanged(ids: string[]): void {
+  refreshAssociations(ids)
+  refreshSuggestions([...expanded.value])
 }
 
 // A renamed person appears under the new name in the other open association lists.
@@ -211,10 +228,17 @@ async function remove(p: PersonDto) {
                     :person-id="p.id"
                     :refresh-key="refreshKeys[p.id] ?? 0"
                     @open-person="openPerson"
-                    @changed="refreshAssociations"
+                    @changed="associationsChanged"
                   />
 
-                  <!-- Reserved for the future "Possible associations" block (AI suggestions). -->
+                  <PossibleAssociations
+                    :person-id="p.id"
+                    :person-name="`${p.firstName} ${p.lastName}`"
+                    :refresh-key="suggestionKeys[p.id] ?? 0"
+                    @open-person="openPerson"
+                    @confirmed="associationsChanged"
+                    @dismissed="refreshSuggestions"
+                  />
 
                   <section v-if="canEdit" class="danger-zone">
                     <h3 class="block-title danger">Danger zone</h3>

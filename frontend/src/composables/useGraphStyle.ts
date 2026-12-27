@@ -33,5 +33,8 @@ export const edgeColors: Record<GraphEdgeType, string> = {
   associatedWith: '#c084fc', // purple-400
 }
 
+/** Predicted links (suggested associations): pink and dashed, unlike any recorded edge. */
+export const predictedColor = '#f472b6' // pink-400
+
 /** Page background; also the background of exported PNGs and the outline behind labels. */
 export const graphBackground = '#0f1117'
