@@ -151,6 +151,26 @@ for share in 0.3 0.1; do dotnet run --project backend/tools/ForensicGraph.DataGe
 Results: `results/event_links.csv`, `results/event_links_shown.csv`,
 `results/event_link_coefficients.csv`, `results/event_link_candidates.csv`.
 
+**Reliability of the shown probability** (`python -m experiments.event_link_reliability`,
+`results/event_link_reliability.csv`): the batch job's suggestions on the three seeds, cut
+as the application shows them; a pair is correct if both events are in one chain or
+series. The model is overconfident because of the 1:10 negative sampling, so the
+application calls the number a *model estimate*. Regularisation `alpha` 10 and 100 did
+not make it calibrated and lowered AP; `alpha` stays 1.
+
+### Batch job for the application
+
+```bash
+export FG_ML_DSN="host=localhost port=5433 user=forensic password=forensic"
+.venv/bin/python -m fgml.events.suggest --database forensic
+```
+
+Trains the model on all recorded event links of the database, scores the candidate
+pairs whose events are not in one case yet (joined by recorded links, directly or
+through other events), and replaces `event_link_suggestions` with the 10 best pairs per
+event from probability 0.2, with a row in `event_link_model_runs`. The tables come from
+the application's migrations. Run it again after new events or links are recorded.
+
 ## Data
 
 Nothing in `data/` is committed (`.gitignore`).
@@ -253,7 +273,10 @@ fgml/events/candidates.py  near / same-type-nearby / alike-description candidate
 fgml/events/features.py    pair features of events
 fgml/events/model.py       logistic regression for event links, cross-fitting, explanations
 fgml/events/evaluation.py  positives (cases joined), baselines, metrics
+fgml/events/explain.py     reasons of a suggestion in words
+fgml/events/suggest.py     batch job: train on a database, store suggestions for the application
 experiments/event_links.py event-link experiments -> results/event_link*.csv
+experiments/event_link_reliability.py  shown probability vs share correct -> results/event_link_reliability.csv
 tests/                   pytest
 results/                 raw results (.csv, committed)
 ```

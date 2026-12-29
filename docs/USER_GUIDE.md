@@ -204,7 +204,37 @@ Links are directional in the database (they have a "from" and a "to"),
 but the detail panel shows the connection on both events — open either
 event and the peer appears in its **Linked events** list.
 
-### 4.6 Danger zone
+### 4.6 Possibly related events
+Events that may belong to the same case although no person connects them,
+for example a burglary and a speeding offence two minutes later nearby, a
+phone scam and a parking ticket abroad for the courier's car, or several
+harassment complaints traced to the same public Wi-Fi. The system finds them;
+an analyst decides.
+
+Each suggestion shows the other event (click its title to open it), the main
+reasons for and against (**+** speaks for a link, **−** against it), the rare
+words both descriptions share (a car model, a plate, an item) and the
+**model estimate** in per cent. At most 5 suggestions are shown, from 30 %
+up, the strongest first.
+
+The estimate is a ranking score, not a probability that can be taken at face
+value: on generated test data the model is too sure of itself, and of the
+suggestions shown at 70–90 % about half were correct. Hover over the
+estimate for this note.
+
+- **Link…** opens a short form with a note prefilled from the reasons;
+  **Link** records an ordinary event link (§4.5). The suggestion then
+  disappears.
+- **Dismiss…** asks for an optional reason; the pair is then hidden for
+  everyone. **Undo** right after dismissing brings it back.
+
+The suggestions are computed by a separate job (see the Developer Guide),
+not while you work. The footer says when they were computed and from how
+many recorded links the model learned. Events created after that have no
+suggestions until the job runs again. Viewers see the suggestions but cannot
+link or dismiss.
+
+### 4.7 Danger zone
 Deletes the event permanently. Click **Delete event**, then confirm with
 **Delete** in the box that appears (or **Cancel**). Deletion cascades — all person-attachments and links referring to this
 event are removed automatically, but the persons themselves survive.
@@ -283,13 +313,14 @@ A person is suggested when the two share contacts. A contact counts if the
 two are linked by a recorded association or were both *Suspect* or
 *Perpetrator* in one event. Victims, witnesses, reporters and officers link
 no one, so an officer who met hundreds of people does not make them look
-connected. Every suggestion says why it was made:
+connected. Persons who are already linked to this person — a recorded
+association or a shared event as suspects or perpetrators — are not
+suggested: you see them in the person's events anyway. Every suggestion says
+why it was made:
 
 - the **common contacts** (up to 5 are named) and how each of the two
   persons is linked to them, e.g. *Petr Němec — Eva Horák: offended together
   in 2 events; Jan Horák: friend (recorded)*;
-- *Offended together in N events…* if the two were suspects or perpetrators
-  in the same event but no association is recorded;
 - the **score** (Adamic–Adar). A common contact who knows few people adds
   more than one who knows many. Hover the score for the rule. The score
   orders the list; it is not a probability.
@@ -396,12 +427,14 @@ bookmark it or send it to a colleague (they need their own account).
   **Show all**.
 - **Filters** in the toolbar hide node or line types; the graph itself does
   not change.
-- **Predicted links** draws up to 10 suggested associations between persons
-  on screen as pink dashed lines, the strongest first (the same suggestions
-  as on the Persons page). They do not move the layout. Click a dashed line
-  to see the two persons, the common contacts and the score. Confirm or
-  dismiss a suggestion on the Persons page. The suggestions are updated
-  when persons are added to or removed from the graph.
+- **Predicted links** draws as pink dashed lines up to 10 suggested
+  associations between persons on screen (the same as on the Persons page)
+  and up to 10 possibly related events among the events on screen (the same
+  as in the event panel, §4.6), the strongest first. They do not move the
+  layout. Click a dashed line to see its reasons and score. Confirm or
+  dismiss a person suggestion on the Persons page, an event suggestion in
+  the event's panel on the Map page. The lines are updated when nodes are
+  added to or removed from the graph.
 - **Fit** shows the whole graph, **Re-layout** arranges it again,
   **Export PNG** saves the whole graph as a picture.
 - `Esc` closes the card (and clears the lit connection) or cancels picking

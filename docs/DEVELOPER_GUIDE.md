@@ -403,11 +403,12 @@ The application suggests associates of a person with the method the
 experiments chose (§3.12): **Adamic–Adar on the co-offending graph**
 (G-co-offend). Two persons are adjacent if they have a recorded association
 or were both `Suspect` or `Perpetrator` in one event; other roles connect no
-one. A candidate of person *s* is a person without a recorded association
-with *s* at distance 2, or one who offended together with *s* (score 0 if
-there is no common contact). The score is `Σ 1 / ln deg(w)` over the common
-contacts *w*. This is the rule of `ml/fgml/candidates.py` and
-`ml/fgml/scores.py`.
+one. A candidate of person *s* is a person at distance 2 who is not a
+neighbour of *s*: neither a recorded associate nor a fellow suspect or
+perpetrator. Neighbours are visible in the person's events already, so
+suggesting them would add nothing (these are the experiments' "hard"
+pairs, §3.12). The score is `Σ 1 / ln deg(w)` over the common contacts *w*,
+as in `ml/fgml/scores.py`.
 
 - **Computed on request, never stored.** `LinkSuggestionService` reads the
   edges of the source persons, then the edges of their neighbours (two
@@ -432,10 +433,60 @@ contacts *w*. This is the rule of `ml/fgml/candidates.py` and
   because 300 ids do not fit into a URL.
 - **Checked against Python.** `ml/experiments/check_app_suggestions.py` asks
   a running API for the suggestions of a random sample of persons and
-  compares them with `fgml`. On `fg_bench_10k` (200 persons, 1 040
+  compares them with `fgml`. On `fg_bench_10k` (200 persons, 718
   suggestions) all scores agreed within 1e-4 and no candidate was missing;
-  the median response time was 14 ms (p95 30 ms). The graph request with
-  300 persons of one neighbourhood took a median of 55 ms.
+  the median response time was 10 ms (p95 22 ms).
+
+### 3.14 Possibly related events (event-link prediction)
+Events that belong to one case although they share no person (a getaway car
+caught speeding, a courier's car ticketed abroad, one stalker behind several
+complaints). Unlike §3.13 the model is trained, so it runs as a **batch job
+in Python** and the application only reads its results.
+
+- **Batch job.** `python -m fgml.events.suggest --database <db>` (connection
+  from `FG_ML_DSN`, see `ml/README.md`). It trains the logistic regression of
+  `ml/fgml/events/` on the recorded event links, scores the candidate pairs
+  whose events are not in one case yet (joined by recorded links, directly
+  or through other events), keeps per event the 10 best with probability
+  ≥ 0.2, and in one transaction adds a row to `event_link_model_runs` and
+  replaces the contents of `event_link_suggestions`. It never writes to
+  `event_links`. With fewer than 20 recorded links it stops without changes.
+  On `fg_ev_10k` (11 459 events, 221 434 candidate pairs, 509 recorded
+  links) it stores 5 842 suggestions in about 8 s.
+- **Tables** (migration `EventLinkSuggestions`, entities in
+  `Domain/CrimeEvents`): `event_link_suggestions` (one row per unordered
+  pair, `event_a_id < event_b_id`, probability 0–1, explanation as `jsonb`
+  `{"factors": [{factor, effect, text}], "sharedWords": [...]}`, run id;
+  cascades with either event and with the run), `event_link_model_runs`
+  (time, model version, training pairs, candidates, suggestions,
+  coefficients as `jsonb`), `dismissed_event_suggestions` (like
+  `dismissed_suggestions`; audited, removed with either event).
+- **Reading.** `EventSuggestionService` shows at most 5 suggestions per event
+  from 0.3 up, leaving out pairs linked or dismissed since the run; the
+  stored margin (10 from 0.2) keeps the list full after a few
+  confirmations. An explanation of an unexpected shape is shown without
+  factors rather than failing.
+- **Endpoints:** `GET /api/events/{id}/suggestions` (all roles; the
+  suggestions and the run they come from);
+  `POST|DELETE /api/events/{id}/suggestions/{otherId}/dismissal` (Analyst,
+  Admin; POST takes `{ reason }`, repeated POST changes nothing, 409 if the
+  events are already linked); `GET /api/events/suggestion-runs/latest` (204
+  if the job has not run); `POST /api/graph/event-suggestions` with
+  `{ eventIds, limit }` (all roles, at most 300 ids, limit 1–100, default
+  10) returns the best pairs among the given events. **Link** in the UI is
+  the ordinary `POST /api/events/{id}/links`.
+- **Probability.** The model is trained with 10 sampled negatives per
+  positive, so its probabilities are too high. Of the pairs shown on three
+  generated datasets (`ml/experiments/event_link_reliability.py`), 13.6 %
+  were correct at 0.3–0.5, 52.6 % at 0.7–0.9 and 69.3 % at 0.9–0.99. The UI
+  therefore calls the number a *model estimate* and explains this in a
+  tooltip. Stronger regularisation did not help (`ml/README.md`).
+- **Response times** on `fg_ev_10k`: `GET /api/events/{id}/suggestions`
+  median 3.5 ms (p95 4.5 ms, 200 random events); the graph request with 300
+  events 6 ms.
+- **Stale results.** Events created after the run have no suggestions, and a
+  link recorded after the run hides only that pair, not other pairs it puts
+  into one case, until the job runs again.
 
 ---
 
@@ -540,13 +591,16 @@ fCoSE layout are downloaded only when the graph is opened.
 - `components/GraphCanvas.vue` only mirrors the store into Cytoscape,
   `GraphNodeCard.vue` is the side panel, and names and colours of node and
   edge types live in `useGraphStyle`.
-- **Predicted links** (§3.13) are not in the store: `GraphView` asks
-  `POST /api/graph/suggestions` for the persons on screen whenever that set
-  changes and passes the result to the canvas as `predictedEdges`. They are
-  drawn dashed (the only dashed lines) and excluded from the fCoSE layout,
-  so switching them on moves nothing. `SuggestionExplanation.vue` renders the
-  reasons both in the edge tooltip and in `PossibleAssociations.vue` on the
-  Persons page.
+- **Predicted links** (§3.13, §3.14) are not in the store: `GraphView` asks
+  `POST /api/graph/suggestions` for the persons on screen and
+  `POST /api/graph/event-suggestions` for the events on screen whenever
+  either set changes, and passes both to the canvas as `predictedEdges`
+  (a `PredictedEdge` carries `person` or `event`). They are drawn dashed (the
+  only dashed lines) and excluded from the fCoSE layout, so switching them on
+  moves nothing. `SuggestionExplanation.vue` renders the reasons of a person
+  pair in the edge tooltip and in `PossibleAssociations.vue` on the Persons
+  page; `EventSuggestionReasons.vue` those of an event pair in the tooltip
+  and in `RelatedEventSuggestions.vue` in the event panel.
 
 ---
 
@@ -771,6 +825,10 @@ python3 -m http.server 8000
   person who appears in no event as suspect or perpetrator and has no
   association gets no suggestions. Namesakes are not told apart: the
   analyst checks the person before confirming (§3.13).
+- **Event suggestions are batch results.** They are as fresh as the last run
+  of `fgml.events.suggest`, which is started by hand; the shown estimate is
+  not a calibrated probability, and the descriptions are compared in English
+  only (§3.14).
 - **No frontend tests.** Only the type-checked build gates the frontend.
 - **CORS is single-origin.** Only `http://localhost:5173` is allowed
   (§3.5).
