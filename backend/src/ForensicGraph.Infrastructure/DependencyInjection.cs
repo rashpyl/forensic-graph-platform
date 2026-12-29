@@ -1,3 +1,4 @@
+using ForensicGraph.Application.Analysis;
 using ForensicGraph.Application.Auditing;
 using ForensicGraph.Application.CrimeEvents;
 using ForensicGraph.Application.Graph;
@@ -6,6 +7,7 @@ using ForensicGraph.Application.Persons;
 using ForensicGraph.Application.EventSuggestions;
 using ForensicGraph.Application.Suggestions;
 using ForensicGraph.Application.Users;
+using ForensicGraph.Infrastructure.Analysis;
 using ForensicGraph.Infrastructure.Auditing;
 using ForensicGraph.Infrastructure.CrimeEvents;
 using ForensicGraph.Infrastructure.Graph;
@@ -55,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IGraphRepository, GraphRepository>();
         services.AddScoped<ILinkSuggestionRepository, LinkSuggestionRepository>();
         services.AddScoped<IEventSuggestionRepository, EventSuggestionRepository>();
+        services.AddScoped<IAnalysisRepository, AnalysisRepository>();
 
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<IAuditLogReader, AuditLogReader>();
@@ -66,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<GraphService>();
         services.AddScoped<LinkSuggestionService>();
         services.AddScoped<EventSuggestionService>();
+        services.AddScoped<AnalysisService>();
 
         return services;
     }

@@ -1,3 +1,4 @@
+using ForensicGraph.Application.Analysis;
 using ForensicGraph.Application.Common;
 using ForensicGraph.Application.CrimeEvents;
 using ForensicGraph.Application.EventSuggestions;
@@ -25,11 +26,13 @@ public sealed class CrimeEventsController : ControllerBase
 {
     private readonly CrimeEventService _service;
     private readonly EventSuggestionService _suggestions;
+    private readonly AnalysisService _analysis;
 
-    public CrimeEventsController(CrimeEventService service, EventSuggestionService suggestions)
+    public CrimeEventsController(CrimeEventService service, EventSuggestionService suggestions, AnalysisService analysis)
     {
         _service = service;
         _suggestions = suggestions;
+        _analysis = analysis;
     }
 
     /// <summary>Returns a paged list of crime events filtered by date range, severity and event type.</summary>
@@ -165,6 +168,19 @@ public sealed class CrimeEventsController : ControllerBase
     {
         await _service.UnlinkEventAsync(id, toEventId, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// The case of the event: every event joined to it by recorded event links, directly or
+    /// through other events (at most 500), oldest first, with time, type and place for the
+    /// case analysis.
+    /// </summary>
+    [HttpGet("{id:guid}/case", Name = "GetEventCase")]
+    [ProducesResponseType(typeof(CaseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<CaseDto> GetCase(Guid id, CancellationToken cancellationToken)
+    {
+        return _analysis.GetCaseAsync(id, cancellationToken);
     }
 
     /// <summary>
