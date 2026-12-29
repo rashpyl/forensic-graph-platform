@@ -54,16 +54,15 @@ class Api:
 
 
 def python_scores(graph, person: str) -> dict[str, float]:
-    """AA of every candidate of ``person`` by the rule of ``fgml.candidates``.
+    """AA of every candidate of ``person`` as the application defines them.
 
-    Candidates: distance 2 or an unrecorded edge (offended together), minus recorded pairs.
+    Candidates: distance 2, minus the person's neighbours (recorded associates and fellow
+    offenders), which the application does not suggest.
     """
-    recorded = {n for n in graph[person] if graph[person][n]["recorded"]}
     found = set()
     for w in graph[person]:
         found.update(graph[w])
-    found.update(n for n in graph[person] if not graph[person][n]["recorded"])
-    found -= recorded | {person}
+    found -= set(graph[person]) | {person}
     pairs = [synthetic.pair(person, c) for c in found]
     frame = scores.score(graph, pairs, {})
     return {

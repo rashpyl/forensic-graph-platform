@@ -9,6 +9,7 @@ from fgml.events import candidates as C
 from fgml.events import evaluation as E
 from fgml.events.data import Chain, EventData, EventType, Series, Truth, pair
 from fgml.events.features import pair_features
+from fgml.events.suggest import linked_case
 from fgml.events.text import TextIndex, tokens
 
 T0 = pd.Timestamp("2026-01-10 00:30", tz="UTC")
@@ -104,3 +105,10 @@ def test_case_recall_counts_a_pair_of_cases_once_from_either_side():
     hits = E.case_hits(labels, top)["getawayCar"]
 
     assert sorted(hits) == [False, False, True]               # {e1}-{e3} found, {e1}-{e2} and {e2}-{e3} not
+
+
+def test_suggestions_skip_pairs_already_in_one_case():
+    case = linked_case({pair("a", "b"), pair("b", "c"), pair("x", "y")})
+    assert case["a"] == case["c"]  # joined through b: not suggested
+    assert case["a"] != case["x"]
+    assert "z" not in case  # an unlinked event is its own case

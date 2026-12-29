@@ -42,6 +42,8 @@ from fgml.events.text import TextIndex
 NEGATIVES_PER_POSITIVE = 10
 FOLDS = 5
 MIN_PAIR_SUPPORT = 3
+#: Strength of the L2 penalty (scikit-learn's alpha = 1 / C).
+ALPHA = 1.0
 
 #: Readable groups of features for explanations.
 GROUPS = {
@@ -95,7 +97,7 @@ class EventLinkModel:
 
 
 def fit(features: pd.DataFrame, labels: np.ndarray, columns: Sequence[str], type_pairs: Sequence[str]) -> EventLinkModel:
-    pipeline = make_pipeline(StandardScaler(), LogisticRegression(alpha=1.0, max_iter=5000))
+    pipeline = make_pipeline(StandardScaler(), LogisticRegression(alpha=ALPHA, max_iter=5000))
     pipeline.fit(features[list(columns)], labels)
     return EventLinkModel(pipeline, list(columns), list(type_pairs), int(labels.sum()), int((~labels).sum()))
 

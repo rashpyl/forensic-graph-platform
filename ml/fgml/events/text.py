@@ -79,9 +79,9 @@ class TextIndex:
         b = self.matrix[rows_b] > 0
         return np.asarray(a.multiply(b).sum(axis=1)).ravel()
 
-    def shared_terms(self, row_a: int, row_b: int, n: int = 4) -> list[str]:
-        """Words in both descriptions, rarest first."""
+    def shared_terms(self, row_a: int, row_b: int, n: int = 4, max_df: int | None = None) -> list[str]:
+        """Words in both descriptions, rarest first; with ``max_df`` only words in at most that many descriptions."""
         a = set(self.matrix[row_a].indices)
-        both = [i for i in self.matrix[row_b].indices if i in a]
+        both = [i for i in self.matrix[row_b].indices if i in a and (max_df is None or self.document_frequency[i] <= max_df)]
         both.sort(key=lambda i: (-self.idf[i], self.terms[i]))
         return [str(self.terms[i]) for i in both[:n]]
