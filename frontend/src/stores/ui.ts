@@ -32,6 +32,12 @@ function loadMapView(): MapViewState | null {
   }
 }
 
+/** Events of one case to mark on the map. */
+export interface CaseOnMap {
+  eventId: string
+  points: { id: string; lat: number; lng: number; title: string }[]
+}
+
 export const useUiStore = defineStore('ui', () => {
   const isPickingLocation = ref(false)
   const isNewEventDialogOpen = ref(false)
@@ -43,6 +49,16 @@ export const useUiStore = defineStore('ui', () => {
   const isAboutModalOpen = ref(false)
   const isChangePasswordDialogOpen = ref(false)
   const mapView = ref<MapViewState | null>(loadMapView())
+  /** The events of a case marked on the map (Case analysis → Show the case on the map). */
+  const caseOnMap = ref<CaseOnMap | null>(null)
+
+  function showCaseOnMap(eventId: string, points: CaseOnMap['points']): void {
+    caseOnMap.value = { eventId, points }
+  }
+
+  function clearCaseOnMap(): void {
+    caseOnMap.value = null
+  }
 
   function startPickingLocation(): void {
     isPickingLocation.value = true
@@ -121,6 +137,9 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   return {
+    caseOnMap,
+    showCaseOnMap,
+    clearCaseOnMap,
     isPickingLocation,
     isNewEventDialogOpen,
     pendingLocation,

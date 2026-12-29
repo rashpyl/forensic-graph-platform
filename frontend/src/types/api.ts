@@ -400,3 +400,81 @@ export interface PredictedEventLinkDto {
   factors: SuggestionFactorDto[]
   sharedWords: string[]
 }
+
+// ── Statistics (§3.4) and case analysis ─────────────────────────
+
+export interface StatisticsTotalsDto {
+  /** Events within the period asked for; the other counts are of the whole database. */
+  events: number
+  persons: number
+  locations: number
+  eventLinks: number
+  associations: number
+}
+
+export interface HotspotDto {
+  locationId: string
+  address: string | null
+  latitude: number
+  longitude: number
+  events: number
+  topType: EventType
+}
+
+/** Degree = events (any role but officer) + recorded associations. */
+export interface CentralPersonDto {
+  personId: string
+  name: string
+  events: number
+  associations: number
+  degree: number
+}
+
+export interface ComponentSizeDto {
+  from: number
+  /** Missing (or null): no upper bound. */
+  to?: number | null
+  components: number
+  nodes: number
+}
+
+export interface ComponentsDto {
+  nodes: number
+  count: number
+  largest: number
+  isolated: number
+  sizes: ComponentSizeDto[]
+}
+
+export interface StatisticsDto {
+  from: string | null
+  to: string | null
+  totals: StatisticsTotalsDto
+  byType: { type: EventType; count: number }[]
+  bySeverity: { severity: number; count: number }[]
+  /** One entry per month (first day, UTC), empty months included. */
+  monthly: { month: string; count: number }[]
+  hotspots: HotspotDto[]
+  centralPersons: CentralPersonDto[]
+  components: ComponentsDto
+}
+
+export interface CaseEventDto {
+  id: string
+  title: string
+  eventType: EventType
+  occurredAt: string
+  severity: number
+  locationId: string | null
+  address: string | null
+  latitude: number | null
+  longitude: number | null
+}
+
+/** The events joined to an event by recorded links, directly or through others; oldest first. */
+export interface CaseDto {
+  eventId: string
+  events: CaseEventDto[]
+  links: number
+  truncated: boolean
+}

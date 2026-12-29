@@ -48,11 +48,13 @@ const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { points, truncated, isLoading, error, selected } = storeToRefs(eventsStore)
-const { isPickingLocation } = storeToRefs(uiStore)
+const { isPickingLocation, caseOnMap } = storeToRefs(uiStore)
 
 const mapContainer = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
 let clusterGroup: L.MarkerClusterGroup | null = null
+/** Rings around the events of the case shown from Case analysis (above the clusters' places). */
+let caseLayer: L.LayerGroup | null = null
 
 const DEFAULT_CENTER: L.LatLngExpression = [50.0755, 14.4378] // Prague
 const DEFAULT_ZOOM = 5
@@ -316,12 +318,35 @@ onMounted(async () => {
     await markersReady
   })()
   void openEventFromQuery()
+  drawCase()
   await initialLoad
 })
 
 watch(visibleEvents, () => {
   refreshMarkers()
 })
+
+/** Marks the events of `caseOnMap` with rings and fits the map to them; removes the marks when it is cleared. */
+function drawCase(): void {
+  if (!map) return
+  caseLayer?.remove()
+  caseLayer = null
+  const c = caseOnMap.value
+  if (!c || !c.points.length) return
+  caseLayer = L.layerGroup(
+    c.points.map((p) =>
+      L.circleMarker([p.lat, p.lng], { radius: 15, color: '#a5b4fc', weight: 3, fill: false })
+        .bindTooltip(escapeHtml(p.title), { direction: 'top', offset: [0, -12], className: 'crime-tooltip' })
+        .on('click', () => void eventsStore.select(p.id)),
+    ),
+  ).addTo(map)
+  map.fitBounds(L.latLngBounds(c.points.map((p) => [p.lat, p.lng] as L.LatLngTuple)), {
+    padding: [80, 80],
+    maxZoom: 15,
+  })
+}
+
+watch(caseOnMap, drawCase)
 
 // When an event is selected (a marker click, a new event, or one opened by a link), bring it into view.
 watch(selected, (event) => {
@@ -337,6 +362,7 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
   clusterGroup = null
+  caseLayer = null
   markersById.clear()
 })
 </script>
@@ -358,6 +384,11 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="truncated" class="map-status warning">
       Only the newest {{ points.length.toLocaleString('en') }} events are shown on the map.
+    </div>
+
+    <div v-if="caseOnMap" class="case-banner">
+      Case: {{ caseOnMap.points.length }} events marked with rings
+      <button class="cancel-link" @click="uiStore.clearCaseOnMap()">clear</button>
     </div>
 
     <div class="type-filter" role="group" aria-label="Filter events by type">
@@ -462,6 +493,19 @@ onBeforeUnmount(() => {
   font: inherit;
   padding: 0;
   margin-left: 6px;
+}
+
+.case-banner {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  padding: 8px 12px;
+  background: rgba(15, 17, 23, 0.9);
+  border: 1px solid #a5b4fc;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  z-index: 500;
 }
 
 .severity-legend {

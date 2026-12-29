@@ -15,6 +15,7 @@ import { eventRoles, labelForEventRole } from '@/composables/useEventRole'
 import type { EventRole, LocationDto, PersonDto, PersonListItemDto } from '@/types/api'
 import PersonSuggestion from './PersonSuggestion.vue'
 import RelatedEventSuggestions from './RelatedEventSuggestions.vue'
+import CaseAnalysis from './CaseAnalysis.vue'
 
 /**
  * Right-side detail panel. Slides in whenever
@@ -418,6 +419,12 @@ function close() {
         </div>
         <div v-if="linkError" class="form-error small">{{ linkError }}</div>
       </section>
+
+      <CaseAnalysis
+        v-if="selected.links.length"
+        :event-id="selected.id"
+        :refresh-key="selected.links.length"
+      />
 
       <RelatedEventSuggestions
         :event-id="selected.id"

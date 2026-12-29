@@ -55,6 +55,7 @@ function startNewEvent() {
         <RouterLink to="/" class="nav-link" :class="{ active: isMapRoute }">Map</RouterLink>
         <RouterLink to="/persons" class="nav-link" active-class="active">Persons</RouterLink>
         <RouterLink :to="graphLink" class="nav-link" :class="{ active: route.name === 'graph' }">Graph</RouterLink>
+        <RouterLink to="/statistics" class="nav-link" active-class="active">Statistics</RouterLink>
         <RouterLink v-if="isAdmin" to="/admin/users" class="nav-link" active-class="active">Users</RouterLink>
         <RouterLink v-if="isAdmin" to="/admin/audit" class="nav-link" active-class="active">Audit log</RouterLink>
       </nav>

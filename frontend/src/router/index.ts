@@ -37,6 +37,11 @@ const router = createRouter({
       component: () => import('@/views/GraphView.vue'),
     },
     {
+      path: '/statistics',
+      name: 'statistics',
+      component: () => import('@/views/StatisticsView.vue'),
+    },
+    {
       path: '/admin/users',
       name: 'admin-users',
       component: () => import('@/views/admin/UsersView.vue'),
