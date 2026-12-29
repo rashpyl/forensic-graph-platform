@@ -99,7 +99,6 @@ public sealed class LinkSuggestionService
         var scored = (await ScoreAsync(distinct, distinct.ToHashSet(), cancellationToken))
             .Where(s => s.Source.CompareTo(s.Candidate) < 0)
             .OrderByDescending(s => s.Score)
-            .ThenByDescending(s => s.SharedOffenceEvents)
             .ThenBy(s => s.Source)
             .ThenBy(s => s.Candidate)
             .Take(limit)
@@ -202,7 +201,6 @@ public sealed class LinkSuggestionService
         PersonId = s.Candidate,
         PersonName = names.GetValueOrDefault(s.Candidate, string.Empty),
         Score = Math.Round(s.Score, 4),
-        SharedOffenceEvents = s.SharedOffenceEvents,
         CommonContactCount = s.CommonContacts.Count,
         CommonContacts = s.CommonContacts
             .Take(MaxCommonContacts)

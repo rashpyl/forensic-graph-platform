@@ -21,7 +21,6 @@ public sealed record ScoredSuggestion(
     Guid Source,
     Guid Candidate,
     double Score,
-    int SharedOffenceEvents,
     IReadOnlyList<CommonContact> CommonContacts);
 
 /// <summary>
@@ -30,12 +29,14 @@ public sealed record ScoredSuggestion(
 /// Suspect or Perpetrator. Victims, witnesses, reporters and officers do not connect
 /// anyone, so an officer who met hundreds of persons is not a common contact.
 /// <para>
-/// A candidate of person <c>s</c> is a person <c>c ≠ s</c> without a recorded association
-/// with <c>s</c> who is at distance 2 (a common contact) or offended together with
-/// <c>s</c>. The score is <c>Σ 1 / ln deg(w)</c> over the common contacts <c>w</c>, where
+/// A candidate of person <c>s</c> is a person <c>c ≠ s</c> at distance 2 (a common contact)
+/// who is not a neighbour of <c>s</c>: neither recorded as an associate nor a fellow suspect
+/// or perpetrator in some event. Those are already visible in the person's events, so
+/// suggesting them would tell the analyst nothing new. The score is <c>Σ 1 / ln deg(w)</c> over the common contacts <c>w</c>, where
 /// <c>deg</c> counts distinct neighbours. A common contact always has degree ≥ 2, so the
-/// logarithm is positive. This is the rule of <c>ml/fgml/candidates.py</c> and
-/// <c>ml/fgml/scores.py</c>; the experiments chose it for the application.
+/// logarithm is positive. The score is that of <c>ml/fgml/scores.py</c>, chosen by the
+/// experiments; the candidates are those of <c>ml/fgml/candidates.py</c> without the pairs
+/// that offended together (the experiments' "hard" group).
 /// </para>
 /// The scorer is pure: the caller passes every edge of the source persons and of their
 /// neighbours, so that the degree of each common contact is complete.
@@ -49,7 +50,7 @@ public static class LinkSuggestionScorer
     /// <param name="edges">Edges whose <see cref="PersonEdgeRow.From"/> is a source or a neighbour of a source.</param>
     /// <param name="dismissed">Pairs already rejected by an analyst, stored in <see cref="PersonAssociation.OrderPair"/> order.</param>
     /// <param name="targets">If given, only candidates from this set are returned.</param>
-    /// <returns>Suggestions per source, best first: by score, then by shared offence events, then by id.</returns>
+    /// <returns>Suggestions per source, best first: by score, then by id.</returns>
     public static IReadOnlyList<ScoredSuggestion> Score(
         IEnumerable<Guid> sources,
         IEnumerable<PersonEdgeRow> edges,
@@ -84,19 +85,9 @@ public static class LinkSuggestionScorer
                 }
             }
 
-            // Offended together but without a common contact: still a candidate, with score 0.
-            foreach (var (other, link) in neighbours)
-            {
-                if (link.Type is null)
-                {
-                    GetOrAdd(common, other);
-                }
-            }
-
             foreach (var (candidate, contacts) in common)
             {
-                var direct = neighbours.GetValueOrDefault(candidate);
-                if (direct?.Type is not null
+                if (neighbours.ContainsKey(candidate)
                     || dismissed.Contains(PersonAssociation.OrderPair(source, candidate))
                     || (targets is not null && !targets.Contains(candidate)))
                 {
@@ -113,19 +104,13 @@ public static class LinkSuggestionScorer
                     .ThenBy(c => c.PersonId)
                     .ToList();
 
-                results.Add(new ScoredSuggestion(
-                    source,
-                    candidate,
-                    commonContacts.Sum(c => c.Weight),
-                    direct?.Events.Count ?? 0,
-                    commonContacts));
+                results.Add(new ScoredSuggestion(source, candidate, commonContacts.Sum(c => c.Weight), commonContacts));
             }
         }
 
         return results
             .OrderBy(r => r.Source)
             .ThenByDescending(r => r.Score)
-            .ThenByDescending(r => r.SharedOffenceEvents)
             .ThenBy(r => r.Candidate)
             .ToList();
     }

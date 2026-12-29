@@ -42,7 +42,8 @@ public static class DatasetWriter
         if (wipe)
         {
             await db.Database.ExecuteSqlRawAsync(
-                "TRUNCATE event_persons, event_links, person_associations, dismissed_suggestions, crime_events, locations, persons",
+                "TRUNCATE event_persons, event_links, person_associations, dismissed_suggestions, event_link_suggestions, "
+                + "event_link_model_runs, dismissed_event_suggestions, crime_events, locations, persons",
                 cancellationToken);
         }
 

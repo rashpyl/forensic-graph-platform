@@ -1,4 +1,5 @@
 using ForensicGraph.Application.Graph;
+using ForensicGraph.Application.EventSuggestions;
 using ForensicGraph.Application.Suggestions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -16,11 +17,13 @@ public sealed class GraphController : ControllerBase
 {
     private readonly GraphService _service;
     private readonly LinkSuggestionService _suggestions;
+    private readonly EventSuggestionService _eventSuggestions;
 
-    public GraphController(GraphService service, LinkSuggestionService suggestions)
+    public GraphController(GraphService service, LinkSuggestionService suggestions, EventSuggestionService eventSuggestions)
     {
         _service = service;
         _suggestions = suggestions;
+        _eventSuggestions = eventSuggestions;
     }
 
     /// <summary>
@@ -69,6 +72,33 @@ public sealed class GraphController : ControllerBase
             body.Limit ?? LinkSuggestionService.DefaultGraphLimit,
             cancellationToken);
     }
+
+    /// <summary>
+    /// The best suggested links between the given events (the events shown in the graph),
+    /// from the event-link model: <c>limit</c> pairs, 10 by default, at most 100. Sent as
+    /// POST because up to 300 ids do not fit into a URL.
+    /// </summary>
+    [HttpPost("event-suggestions", Name = "GetGraphEventSuggestions")]
+    [ProducesResponseType(typeof(IReadOnlyList<PredictedEventLinkDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<IReadOnlyList<PredictedEventLinkDto>> EventSuggestions(
+        [FromBody] GraphEventSuggestionsRequest body,
+        CancellationToken cancellationToken)
+    {
+        return _eventSuggestions.BetweenAsync(
+            body.EventIds ?? Array.Empty<Guid>(),
+            body.Limit ?? EventSuggestionService.DefaultGraphLimit,
+            cancellationToken);
+    }
+}
+
+/// <summary>Body of <c>POST /api/graph/event-suggestions</c>.</summary>
+public sealed record GraphEventSuggestionsRequest
+{
+    public IReadOnlyList<Guid>? EventIds { get; init; }
+
+    /// <summary>Number of pairs to return; 10 if omitted.</summary>
+    public int? Limit { get; init; }
 }
 
 /// <summary>Body of <c>POST /api/graph/suggestions</c>.</summary>

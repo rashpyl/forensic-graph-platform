@@ -164,8 +164,13 @@ public sealed class CrimeEventRepository : ICrimeEventRepository
             .Where(l => l.FromEventId == entity.Id || l.ToEventId == entity.Id)
             .ToListAsync(cancellationToken);
 
+        var dismissals = await _db.DismissedEventSuggestions
+            .Where(d => d.EventAId == entity.Id || d.EventBId == entity.Id)
+            .ToListAsync(cancellationToken);
+
         _db.EventPersons.RemoveRange(assignments);
         _db.EventLinks.RemoveRange(links);
+        _db.DismissedEventSuggestions.RemoveRange(dismissals);
         _db.CrimeEvents.Remove(entity);
     }
 

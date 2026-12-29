@@ -41,9 +41,6 @@ public sealed record LinkSuggestionDto
     /// <summary>Adamic–Adar score: the sum of the weights of all common contacts.</summary>
     public double Score { get; init; }
 
-    /// <summary>Events in which the two persons were both Suspect or Perpetrator.</summary>
-    public int SharedOffenceEvents { get; init; }
-
     /// <summary>Number of all common contacts; <see cref="CommonContacts"/> holds the strongest ones.</summary>
     public int CommonContactCount { get; init; }
 

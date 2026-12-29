@@ -30,8 +30,9 @@ public sealed class LinkSuggestionApiTests : IClassFixture<SecurityIntegrationTe
 
         var list = await SuggestionsAsync(c.Anna);
 
-        Assert.Equal(new[] { c.Jan, c.Petr }, list.Select(PersonId));
-        var jan = list[0];
+        // Petr offended with Anna: already visible in her events, so not suggested.
+        var jan = Assert.Single(list);
+        Assert.Equal(c.Jan, PersonId(jan));
         Assert.Equal(1 / Math.Log(2), jan.GetProperty("score").GetDouble(), 3);
         Assert.Equal(1, jan.GetProperty("commonContactCount").GetInt32());
         var contact = Assert.Single(jan.GetProperty("commonContacts").EnumerateArray());
@@ -40,10 +41,6 @@ public sealed class LinkSuggestionApiTests : IClassFixture<SecurityIntegrationTe
         Assert.Equal(1, contact.GetProperty("toPerson").GetProperty("sharedOffenceEvents").GetInt32());
         Assert.Equal(1, contact.GetProperty("toSuggested").GetProperty("sharedOffenceEvents").GetInt32());
 
-        // Offended together but no common contact: suggested with score 0.
-        Assert.Equal(0, list[1].GetProperty("score").GetDouble());
-        Assert.Equal(1, list[1].GetProperty("sharedOffenceEvents").GetInt32());
-        Assert.DoesNotContain(list, s => PersonId(s) == c.Officer || PersonId(s) == c.Olga);
     }
 
     [SkippableFact]

@@ -28,6 +28,9 @@ public sealed class ForensicGraphDbContext
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<EventPerson> EventPersons => Set<EventPerson>();
     public DbSet<EventLink> EventLinks => Set<EventLink>();
+    public DbSet<EventLinkSuggestion> EventLinkSuggestions => Set<EventLinkSuggestion>();
+    public DbSet<EventLinkModelRun> EventLinkModelRuns => Set<EventLinkModelRun>();
+    public DbSet<DismissedEventSuggestion> DismissedEventSuggestions => Set<DismissedEventSuggestion>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<PersonAssociation> PersonAssociations => Set<PersonAssociation>();
     public DbSet<DismissedSuggestion> DismissedSuggestions => Set<DismissedSuggestion>();

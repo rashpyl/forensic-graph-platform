@@ -94,6 +94,41 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.ToTable("crime_events", (string)null);
                 });
 
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.DismissedEventSuggestion", b =>
+                {
+                    b.Property<Guid>("EventAId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_a_id");
+
+                    b.Property<Guid>("EventBId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_b_id");
+
+                    b.Property<DateTime>("DismissedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("dismissed_at");
+
+                    b.Property<string>("DismissedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("dismissed_by");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("EventAId", "EventBId");
+
+                    b.HasIndex("EventBId")
+                        .HasDatabaseName("ix_dismissed_event_suggestions_event_b_id");
+
+                    b.ToTable("dismissed_event_suggestions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dismissed_event_suggestions_ordered_pair", "event_a_id < event_b_id");
+                        });
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLink", b =>
                 {
                     b.Property<Guid>("FromEventId")
@@ -121,6 +156,92 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_event_links_to_event_id");
 
                     b.ToTable("event_links", (string)null);
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLinkModelRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Candidates")
+                        .HasColumnType("integer")
+                        .HasColumnName("candidates");
+
+                    b.Property<string>("Coefficients")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("coefficients");
+
+                    b.Property<DateTime>("ComputedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("computed_at");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("model_version");
+
+                    b.Property<int>("Suggestions")
+                        .HasColumnType("integer")
+                        .HasColumnName("suggestions");
+
+                    b.Property<int>("TrainingNegatives")
+                        .HasColumnType("integer")
+                        .HasColumnName("training_negatives");
+
+                    b.Property<int>("TrainingPositives")
+                        .HasColumnType("integer")
+                        .HasColumnName("training_positives");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputedAt")
+                        .HasDatabaseName("ix_event_link_model_runs_computed_at");
+
+                    b.ToTable("event_link_model_runs", (string)null);
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLinkSuggestion", b =>
+                {
+                    b.Property<Guid>("EventAId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_a_id");
+
+                    b.Property<Guid>("EventBId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_b_id");
+
+                    b.Property<string>("Explanation")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("explanation");
+
+                    b.Property<int>("ModelRunId")
+                        .HasColumnType("integer")
+                        .HasColumnName("model_run_id");
+
+                    b.Property<double>("Probability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("probability");
+
+                    b.HasKey("EventAId", "EventBId");
+
+                    b.HasIndex("EventBId")
+                        .HasDatabaseName("ix_event_link_suggestions_event_b_id");
+
+                    b.HasIndex("ModelRunId");
+
+                    b.ToTable("event_link_suggestions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_event_link_suggestions_ordered_pair", "event_a_id < event_b_id");
+
+                            t.HasCheckConstraint("ck_event_link_suggestions_probability", "probability >= 0 AND probability <= 1");
+                        });
                 });
 
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventPerson", b =>
@@ -598,6 +719,21 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.DismissedEventSuggestion", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventAId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventBId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLink", b =>
                 {
                     b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
@@ -609,6 +745,27 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
                         .WithMany()
                         .HasForeignKey("ToEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.EventLinkSuggestion", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventAId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.CrimeEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventBId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.EventLinkModelRun", null)
+                        .WithMany()
+                        .HasForeignKey("ModelRunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

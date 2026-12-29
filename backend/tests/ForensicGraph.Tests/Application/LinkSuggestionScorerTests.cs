@@ -11,8 +11,8 @@ namespace ForensicGraph.Tests.Application;
 ///   S ─e3───── E
 /// </code>
 /// (letters are persons, <c>e1</c>–<c>e3</c> events in which both were offenders).
-/// deg(A) = 2, deg(B) = 3, deg(E) = 1. Candidates of S: C (via A and B), D (via B), and
-/// B and E, who offended together with S but share no contact with S (score 0, ordered by id).
+/// deg(A) = 2, deg(B) = 3, deg(E) = 1. Candidates of S: C (via A and B) and D (via B).
+/// A, B and E are neighbours of S (recorded or fellow offenders) and are never suggested.
 /// </summary>
 public sealed class LinkSuggestionScorerTests
 {
@@ -25,11 +25,9 @@ public sealed class LinkSuggestionScorerTests
     {
         var result = LinkSuggestionScorer.Score(new[] { S }, Graph(), NoneDismissed);
 
-        Assert.Equal(new[] { C, D, B, E }, result.Select(r => r.Candidate));
+        Assert.Equal(new[] { C, D }, result.Select(r => r.Candidate));
         Assert.Equal(1 / Math.Log(2) + 1 / Math.Log(3), result[0].Score, 10);
         Assert.Equal(1 / Math.Log(3), result[1].Score, 10);
-        Assert.Equal(0, result[2].Score);
-        Assert.Equal(0, result[3].Score);
     }
 
     [Fact]
@@ -42,31 +40,29 @@ public sealed class LinkSuggestionScorerTests
         Assert.Equal(new PersonLink(AssociationType.Accomplice, 0), c.CommonContacts[0].ToCandidate);
         Assert.Equal(new PersonLink(null, 1), c.CommonContacts[1].ToSource);
         Assert.Equal(new PersonLink(null, 1), c.CommonContacts[1].ToCandidate);
-        Assert.Equal(0, c.SharedOffenceEvents);
     }
 
     [Fact]
-    public void Offending_together_without_a_common_contact_is_a_candidate_with_score_zero()
+    public void Fellow_offenders_are_not_suggested_even_with_common_contacts()
     {
-        var e = LinkSuggestionScorer.Score(new[] { S }, Graph(), NoneDismissed).Single(r => r.Candidate == E);
+        // B offended with S and also shares a contact with S through A.
+        var edges = Graph().Concat(Both(A, B, AssociationType.Friend, null)).ToList();
 
-        Assert.Equal(0, e.Score);
-        Assert.Equal(1, e.SharedOffenceEvents);
-        Assert.Empty(e.CommonContacts);
+        var result = LinkSuggestionScorer.Score(new[] { S }, edges, NoneDismissed);
+
+        Assert.DoesNotContain(result, r => r.Candidate == B || r.Candidate == E);
     }
 
     [Fact]
     public void Recorded_associations_are_not_suggested()
     {
-        // C is now recorded as S's associate. A (recorded) is a common contact of S and B but
-        // is not suggested; B, who offended with S but is not recorded, still is.
+        // C is now recorded as S's associate; A and C, both recorded, are not suggested.
         var edges = Graph().Concat(Both(S, C, AssociationType.Family, null)).ToList();
         edges.AddRange(Both(A, B, AssociationType.Other, null));
 
         var result = LinkSuggestionScorer.Score(new[] { S }, edges, NoneDismissed);
 
-        Assert.DoesNotContain(result, r => r.Candidate == C || r.Candidate == A);
-        Assert.Contains(result, r => r.Candidate == B);
+        Assert.Equal(new[] { D }, result.Select(r => r.Candidate));
     }
 
     [Fact]
@@ -76,7 +72,7 @@ public sealed class LinkSuggestionScorerTests
 
         var result = LinkSuggestionScorer.Score(new[] { S }, Graph(), dismissed);
 
-        Assert.Equal(new[] { C, B, E }, result.Select(r => r.Candidate));
+        Assert.Equal(new[] { C }, result.Select(r => r.Candidate));
     }
 
     [Fact]

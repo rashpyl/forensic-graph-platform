@@ -1,5 +1,7 @@
 using ForensicGraph.Application.Common;
 using ForensicGraph.Application.CrimeEvents;
+using ForensicGraph.Application.EventSuggestions;
+using ForensicGraph.Application.Suggestions;
 using ForensicGraph.Domain.CrimeEvents;
 using ForensicGraph.Application.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -22,10 +24,12 @@ namespace ForensicGraph.Api.Controllers;
 public sealed class CrimeEventsController : ControllerBase
 {
     private readonly CrimeEventService _service;
+    private readonly EventSuggestionService _suggestions;
 
-    public CrimeEventsController(CrimeEventService service)
+    public CrimeEventsController(CrimeEventService service, EventSuggestionService suggestions)
     {
         _service = service;
+        _suggestions = suggestions;
     }
 
     /// <summary>Returns a paged list of crime events filtered by date range, severity and event type.</summary>
@@ -161,5 +165,57 @@ public sealed class CrimeEventsController : ControllerBase
     {
         await _service.UnlinkEventAsync(id, toEventId, cancellationToken);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Possibly related events: the best suggestions of the event-link model (at most 5, from
+    /// probability 0.3), each with the reasons, and the model run they come from. Pairs linked
+    /// or dismissed since the run are left out. Suggestions are hypotheses, never recorded facts.
+    /// </summary>
+    [HttpGet("{id:guid}/suggestions", Name = "ListEventSuggestions")]
+    [ProducesResponseType(typeof(EventSuggestionsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<EventSuggestionsDto> ListSuggestions(Guid id, CancellationToken cancellationToken)
+    {
+        return _suggestions.ForEventAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Rejects the suggestion that <paramref name="otherId"/> is related to this event; the
+    /// pair is not shown again. Repeating the call changes nothing. To confirm a suggestion
+    /// instead, link the events.
+    /// </summary>
+    [HttpPost("{id:guid}/suggestions/{otherId:guid}/dismissal")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DismissSuggestion(
+        Guid id, Guid otherId, [FromBody] DismissSuggestionDto body, CancellationToken cancellationToken)
+    {
+        await _suggestions.DismissAsync(id, otherId, body, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Withdraws a dismissal, so the pair can be shown again.</summary>
+    [HttpDelete("{id:guid}/suggestions/{otherId:guid}/dismissal")]
+    [Authorize(Policy = Policies.CanEdit)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RestoreSuggestion(Guid id, Guid otherId, CancellationToken cancellationToken)
+    {
+        await _suggestions.RestoreAsync(id, otherId, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>The latest run of the event-link model, or 204 No Content if it never ran.</summary>
+    [HttpGet("suggestion-runs/latest")]
+    [ProducesResponseType(typeof(EventSuggestionRunDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> LatestSuggestionRun(CancellationToken cancellationToken)
+    {
+        var run = await _suggestions.LatestRunAsync(cancellationToken);
+        return run is null ? NoContent() : Ok(run);
     }
 }
