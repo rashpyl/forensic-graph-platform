@@ -72,12 +72,10 @@ function startConfirm(s: LinkSuggestionDto): void {
   dismissingId.value = null
   actionError.value = null
   confirmingId.value = s.personId
-  confirmType.value = s.sharedOffenceEvents > 0 ? 'accomplice' : 'other'
+  confirmType.value = 'other'
   confirmConfidence.value = DEFAULT_CONFIDENCE
   const contacts = s.commonContacts.map((c) => c.personName).join(', ')
-  confirmNote.value = contacts
-    ? `Confirmed from a system suggestion (common contacts: ${contacts}).`
-    : 'Confirmed from a system suggestion (offended together).'
+  confirmNote.value = `Confirmed from a system suggestion (common contacts: ${contacts}).`
 }
 
 async function confirm(): Promise<void> {

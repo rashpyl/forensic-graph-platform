@@ -4,6 +4,8 @@ import type {
   CrimeEventListQuery,
   CrimeEventWriteDto,
   EventRole,
+  EventSuggestionRunDto,
+  EventSuggestionsDto,
   MapPointsQuery,
   MapPointsResult,
   PagedResult,
@@ -67,5 +69,25 @@ export const eventsApi = {
 
   async unlink(fromId: string, toEventId: string): Promise<void> {
     await apiClient.delete(`/api/events/${fromId}/links/${toEventId}`)
+  },
+
+  /** Possibly related events from the event-link model, with the run they come from. */
+  async suggestions(id: string): Promise<EventSuggestionsDto> {
+    const { data } = await apiClient.get<EventSuggestionsDto>(`/api/events/${id}/suggestions`)
+    return data
+  },
+
+  async dismissSuggestion(id: string, otherId: string, reason: string | null): Promise<void> {
+    await apiClient.post(`/api/events/${id}/suggestions/${otherId}/dismissal`, { reason })
+  },
+
+  async restoreSuggestion(id: string, otherId: string): Promise<void> {
+    await apiClient.delete(`/api/events/${id}/suggestions/${otherId}/dismissal`)
+  },
+
+  /** The latest run of the event-link model, or null if it never ran. */
+  async latestSuggestionRun(): Promise<EventSuggestionRunDto | null> {
+    const response = await apiClient.get<EventSuggestionRunDto>('/api/events/suggestion-runs/latest')
+    return response.status === 204 ? null : response.data
   },
 }

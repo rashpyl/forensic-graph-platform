@@ -6,8 +6,7 @@ import type { LinkSuggestionDto, PersonLinkDto } from '@/types/api'
 
 /**
  * Why a person is suggested as an associate: the common contacts and how each of
- * the two persons is connected to them, and events the two persons offended in
- * together. Used in the person's row and in the graph's predicted-link tooltip,
+ * the two persons is connected to them. Used in the person's row and in the graph's predicted-link tooltip,
  * so the analyst always sees the same reasons the score is made of.
  */
 const props = defineProps<{
@@ -32,10 +31,6 @@ const more = computed(() => props.suggestion.commonContactCount - props.suggesti
 
 <template>
   <div class="explanation">
-    <p v-if="suggestion.sharedOffenceEvents > 0" class="line">
-      Offended together in {{ plural(suggestion.sharedOffenceEvents, 'event') }} as suspects or
-      perpetrators; no association recorded.
-    </p>
     <template v-if="suggestion.commonContactCount > 0">
       <p class="line">{{ plural(suggestion.commonContactCount, 'common contact') }}:</p>
       <ul class="contacts">

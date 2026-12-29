@@ -176,8 +176,6 @@ export interface LinkSuggestionDto {
   personName: string
   /** Adamic–Adar score: the sum of the weights of all common contacts. */
   score: number
-  /** Events in which both persons were Suspect or Perpetrator. */
-  sharedOffenceEvents: number
   commonContactCount: number
   /** The strongest common contacts (at most 5). */
   commonContacts: CommonContactDto[]
@@ -357,4 +355,48 @@ export interface GraphPathDto {
   found: boolean
   nodes: GraphNodeDto[]
   edges: GraphEdgeDto[]
+}
+
+/** One reason behind an event suggestion: a feature group, its effect (positive: towards "related") and the value in words. */
+export interface SuggestionFactorDto {
+  factor: string
+  effect: number
+  text: string
+}
+
+/** A suggested related event: a hypothesis of the event-link model, not a recorded link. */
+export interface EventSuggestionDto {
+  eventId: string
+  title: string
+  eventType: EventType
+  occurredAt: string
+  address: string | null
+  /** The model's estimate, 0 to 1. */
+  probability: number
+  factors: SuggestionFactorDto[]
+  sharedWords: string[]
+}
+
+/** When the event-link model last ran and on how much data. */
+export interface EventSuggestionRunDto {
+  computedAt: string
+  modelVersion: string
+  trainingLinks: number
+  trainingOtherPairs: number
+  candidates: number
+  suggestions: number
+}
+
+export interface EventSuggestionsDto {
+  run: EventSuggestionRunDto | null
+  suggestions: EventSuggestionDto[]
+}
+
+/** A suggested link between two events shown in the graph. */
+export interface PredictedEventLinkDto {
+  eventAId: string
+  eventBId: string
+  probability: number
+  factors: SuggestionFactorDto[]
+  sharedWords: string[]
 }

@@ -147,32 +147,49 @@ const predictedEdges = ref<PredictedEdge[]>([])
 const predictedError = ref<string | null>(null)
 let predictedRequest = 0
 
-/** Persons on screen, as a stable key: the request is repeated only when the set changes. */
-const personIdsKey = computed(() =>
-  nodeList.value
-    .filter((n) => n.type === 'person')
-    .map((n) => n.entityId)
-    .sort()
-    .join(','),
-)
+/** Persons and events on screen, as stable keys: a request is repeated only when its set changes. */
+function idsKey(type: 'person' | 'event') {
+  return computed(() =>
+    nodeList.value
+      .filter((n) => n.type === type)
+      .map((n) => n.entityId)
+      .sort()
+      .join(','),
+  )
+}
+const personIdsKey = idsKey('person')
+const eventIdsKey = idsKey('event')
 
+/** Up to PREDICTED_LIMIT person pairs (Adamic–Adar) and as many event pairs (event-link model). */
 async function loadPredicted(): Promise<void> {
   const current = ++predictedRequest
   predictedError.value = null
-  const ids = personIdsKey.value ? personIdsKey.value.split(',') : []
-  if (!showPredicted.value || ids.length < 2) {
+  const persons = personIdsKey.value ? personIdsKey.value.split(',') : []
+  const events = eventIdsKey.value ? eventIdsKey.value.split(',') : []
+  if (!showPredicted.value) {
     predictedEdges.value = []
     return
   }
   try {
-    const links = await graphApi.suggestions(ids, PREDICTED_LIMIT)
+    const [personLinks, eventLinks] = await Promise.all([
+      persons.length >= 2 ? graphApi.suggestions(persons, PREDICTED_LIMIT) : Promise.resolve([]),
+      events.length >= 2 ? graphApi.eventSuggestions(events, PREDICTED_LIMIT) : Promise.resolve([]),
+    ])
     if (current !== predictedRequest) return
-    predictedEdges.value = links.map((l) => ({
-      id: `predicted:${l.personAId}:${l.suggestion.personId}`,
-      source: `person:${l.personAId}`,
-      target: `person:${l.suggestion.personId}`,
-      suggestion: l.suggestion,
-    }))
+    predictedEdges.value = [
+      ...personLinks.map((l) => ({
+        id: `predicted:${l.personAId}:${l.suggestion.personId}`,
+        source: `person:${l.personAId}`,
+        target: `person:${l.suggestion.personId}`,
+        person: l.suggestion,
+      })),
+      ...eventLinks.map((l) => ({
+        id: `predicted:${l.eventAId}:${l.eventBId}`,
+        source: `event:${l.eventAId}`,
+        target: `event:${l.eventBId}`,
+        event: l,
+      })),
+    ]
   } catch (err) {
     if (current !== predictedRequest) return
     predictedEdges.value = []
@@ -180,7 +197,7 @@ async function loadPredicted(): Promise<void> {
   }
 }
 
-watch([showPredicted, personIdsKey], loadPredicted)
+watch([showPredicted, personIdsKey, eventIdsKey], loadPredicted)
 
 /** The lines the card lists: those on screen, after the filters. */
 const cardEdges = computed(() =>
@@ -326,7 +343,7 @@ onBeforeUnmount(() => {
 
           <label
             class="check"
-            :title="`Up to ${PREDICTED_LIMIT} suggested associations between persons on screen (dashed). Hypotheses, not recorded data.`"
+            :title="`Up to ${PREDICTED_LIMIT} suggested associations between persons and ${PREDICTED_LIMIT} suggested links between events on screen (dashed). Hypotheses, not recorded data.`"
           >
             <input v-model="showPredicted" type="checkbox" />
             Predicted links
@@ -410,7 +427,7 @@ onBeforeUnmount(() => {
               <button class="icon-btn" aria-label="Dismiss" @click="actionError = null">✕</button>
             </div>
             <div v-if="showPredicted && !predictedError && !predictedEdges.length && !isLoading" class="banner">
-              No predicted links between the persons on screen.
+              No predicted links between the persons or events on screen.
             </div>
             <div v-if="predictedError" class="banner error">
               Could not load predicted links: {{ predictedError }}

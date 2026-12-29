@@ -15,14 +15,26 @@ import { labelForAssociationType, labelForConfidence } from '@/composables/useAs
 import { labelForEventRole } from '@/composables/useEventRole'
 import type { GraphPath } from '@/stores/graph'
 import SuggestionExplanation from './SuggestionExplanation.vue'
-import type { GraphEdgeDto, GraphEdgeType, GraphNodeDto, GraphNodeType, LinkSuggestionDto } from '@/types/api'
+import EventSuggestionReasons from './EventSuggestionReasons.vue'
+import type {
+  GraphEdgeDto,
+  GraphEdgeType,
+  GraphNodeDto,
+  GraphNodeType,
+  LinkSuggestionDto,
+  PredictedEventLinkDto,
+} from '@/types/api'
 
-/** A suggested association drawn as a dashed line between two persons on screen. */
+/**
+ * A suggested link drawn as a dashed line: between two persons (Adamic–Adar, `person`)
+ * or between two events (the event-link model, `event`).
+ */
 export interface PredictedEdge {
   id: string
   source: string
   target: string
-  suggestion: LinkSuggestionDto
+  person?: LinkSuggestionDto
+  event?: PredictedEventLinkDto
 }
 
 /**
@@ -468,10 +480,20 @@ defineExpose({ fit, relayout, exportPng })
         {{ nodeName(tooltipPredicted.source) }} — {{ nodeName(tooltipPredicted.target) }}
       </div>
       <SuggestionExplanation
-        :suggestion="tooltipPredicted.suggestion"
+        v-if="tooltipPredicted.person"
+        :suggestion="tooltipPredicted.person"
         :person-name="nodeName(tooltipPredicted.source)"
       />
-      <div class="tooltip-note">Not recorded. Check it and confirm or dismiss it on the Persons page.</div>
+      <EventSuggestionReasons
+        v-else-if="tooltipPredicted.event"
+        :probability="tooltipPredicted.event.probability"
+        :factors="tooltipPredicted.event.factors"
+        :shared-words="tooltipPredicted.event.sharedWords"
+      />
+      <div class="tooltip-note">
+        Not recorded. Check it and link or dismiss it
+        {{ tooltipPredicted.person ? 'on the Persons page' : 'in the event panel on the Map page' }}.
+      </div>
     </div>
     <div
       v-else-if="tooltip && tooltipEdge"
