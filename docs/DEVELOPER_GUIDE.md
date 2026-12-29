@@ -488,6 +488,52 @@ in Python** and the application only reads its results.
   link recorded after the run hides only that pair, not other pairs it puts
   into one case, until the job runs again.
 
+### 3.15 Statistics and case analysis
+The statistics module of the specification (§3.4) and the description of a
+case. Both are read-only and open to every role; they live in
+`Application/Analysis` (`AnalysisService`, the pure `NetworkStatistics`) and
+`Infrastructure/Analysis/AnalysisRepository`.
+
+- **`GET /api/statistics?from=&to=`** (UTC, `to` exclusive, both optional;
+  `from ≥ to` is 400). The period limits the event count, the counts by type
+  and severity, the monthly trend and the hotspots; the network figures are
+  always of the whole database.
+  - Counts are `GROUP BY` queries in PostgreSQL. Months are UTC calendar
+    months; the service fills empty months between the first and the last
+    with 0.
+  - **Hotspots:** the 10 locations with most events, with their most common
+    type.
+  - **Network:** nodes are all events and all persons except those whose
+    every role is Officer; edges are participations in any role but Officer
+    (one per person and event), event links and associations (one per
+    pair). Places are not edges, as in §3.13. The network is loaded as id
+    pairs and processed in memory: **degree** of a person = events +
+    associations (top 10, ties by events, then id); **components** by
+    union–find, reported as count, largest, single nodes and five size
+    classes (1, 2–5, 6–20, 21–100, more).
+  - On `fg_ev_10k` (11 459 events, 15 685 persons) the request takes a
+    median of 135 ms (p95 159 ms, 20 requests): 22 153 of 27 104 nodes are
+    in one component, 287 are single.
+- **`GET /api/events/{id}/case`** (404 for an unknown event): breadth-first
+  search over `event_links` in both directions, one query per level, at most
+  500 events (`truncated` then true). It returns the events oldest first with
+  type, severity, time and place (the location's coordinates, else the
+  event's own) and the number of links among them. Median 4.2 ms (p95
+  7.6 ms) for 100 linked events of `fg_ev_10k`.
+- **Hours and weekdays are counted in the browser** (`CaseAnalysis.vue`), in
+  the viewer's time zone, the zone every time in the UI is shown in. The
+  database keeps no time zone per place, so an event in Kyiv appears one
+  hour later than its local time to a viewer in Prague.
+- **Busy bins:** a bin is named when it holds at least 2 events and at
+  least twice the even share (`2 × events / bins`). On the generated
+  stalking case of seed 42 (18 episodes after linking the two victims'
+  cases), the named hours are 07 and 18, the hours in which the generator
+  starts that stalker's morning and evening windows.
+
+Tests: `NetworkStatisticsTests` (components, degree order, month filling)
+and `AnalysisApiTests` (counts in a period only this class uses, 400 and
+401, the case through intermediate events).
+
 ---
 
 ## 4. Frontend architecture
@@ -601,6 +647,21 @@ fCoSE layout are downloaded only when the graph is opened.
   pair in the edge tooltip and in `PossibleAssociations.vue` on the Persons
   page; `EventSuggestionReasons.vue` those of an event pair in the tooltip
   and in `RelatedEventSuggestions.vue` in the event panel.
+
+### 4.8 Statistics page and case on the map
+- `StatisticsView.vue` (route `/statistics`) loads `GET /api/statistics`
+  once and again on **Apply**. Dates from the date inputs are sent as UTC
+  midnights, the `to` date as the midnight after it, so both ends are
+  included. **Map** of a hotspot stores the place as the remembered map view
+  (`uiStore.saveMapView`) and opens the map.
+- `BarChart.vue` is a dependency-free single-series column chart (one hue,
+  hover text per column, an accessible name listing every value), used for
+  the monthly trend and in the case analysis. Type and severity bars are
+  plain HTML in the page.
+- **Case on the map:** `CaseAnalysis.vue` puts the case's points into
+  `uiStore.caseOnMap`; `MapView` draws them as rings in their own layer,
+  fits the map to them and shows a banner with **clear**. The rings stay
+  until cleared, also when the user leaves the map and returns.
 
 ---
 
@@ -825,6 +886,9 @@ python3 -m http.server 8000
   person who appears in no event as suspect or perpetrator and has no
   association gets no suggestions. Namesakes are not told apart: the
   analyst checks the person before confirming (§3.13).
+- **Statistics load the whole network per request.** About 135 ms at 10 000
+  events; at much larger sizes the network figures would need caching or a
+  batch computation like §3.14.
 - **Event suggestions are batch results.** They are as fresh as the last run
   of `fgml.events.suggest`, which is started by hand; the shown estimate is
   not a calibrated probability, and the descriptions are compared in English

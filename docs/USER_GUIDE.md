@@ -17,13 +17,14 @@ events, describing them, attaching the people involved, and manually
 recording which events you believe are connected. The **Graph** page shows
 how events, persons and places are connected.
 
-Three pages are available from the navbar:
+Four pages are available from the navbar:
 
-| Page       | Purpose                                                       |
-|------------|---------------------------------------------------------------|
-| **Map**    | Primary workspace. All events are pins on a world map.        |
-| **Persons**| Searchable catalogue of every person known to the system.     |
-| **Graph**  | Events, persons and places as a network of connections.       |
+| Page           | Purpose                                                   |
+|----------------|-----------------------------------------------------------|
+| **Map**        | Primary workspace. All events are pins on a world map.    |
+| **Persons**    | Searchable catalogue of every person known to the system. |
+| **Graph**      | Events, persons and places as a network of connections.   |
+| **Statistics** | Counts, trends, hotspots and the most connected persons.  |
 
 Three navbar actions are always available:
 
@@ -111,8 +112,9 @@ a new place. The event keeps its exact pin either way. See
 
 ## 4. Working with an event's detail panel
 
-Clicking any marker opens the event's detail panel with four sections:
-summary, persons, linked events and danger zone.
+Clicking any marker opens the event's detail panel with these sections:
+summary, place, persons, linked events, case analysis (when the event has
+links), possibly related events and danger zone.
 
 ![Event detail panel.](./images/user-guide/3.png)
 
@@ -204,7 +206,29 @@ Links are directional in the database (they have a "from" and a "to"),
 but the detail panel shows the connection on both events — open either
 event and the peer appears in its **Linked events** list.
 
-### 4.6 Possibly related events
+### 4.6 Case analysis
+Shown when the event has at least one link. The **case** is every event
+joined to this one by recorded links, directly or through other events
+(A–B and B–C put A, B and C in one case). The section describes it:
+
+- the number of events and links and the period from the first to the
+  last event;
+- the event types;
+- **Hour of day** and **Weekday**: how many events started in each hour
+  and on each day. Columns with at least twice as many events as an even
+  spread (and at least 2) are lighter and named above the chart, e.g.
+  "most at 07:00–07:59, 18:00–18:59". Hover over a column for its count;
+- **Places**: the places of the case, most events first;
+- **Show the case on the map** marks the case's events with rings and
+  zooms to them. A note at the bottom left of the map says how many are
+  marked; **clear** removes the rings.
+
+Times are in your browser's time zone, like every time in the application.
+The analysis only describes what has been recorded; it does not predict
+the next event. It is most useful after linking: when you link a suggestion
+from §4.7 that joins two cases, the case analysis shows both together.
+
+### 4.7 Possibly related events
 Events that may belong to the same case although no person connects them,
 for example a burglary and a speeding offence two minutes later nearby, a
 phone scam and a parking ticket abroad for the courier's car, or several
@@ -234,7 +258,7 @@ many recorded links the model learned. Events created after that have no
 suggestions until the job runs again. Viewers see the suggestions but cannot
 link or dismiss.
 
-### 4.7 Danger zone
+### 4.8 Danger zone
 Deletes the event permanently. Click **Delete event**, then confirm with
 **Delete** in the box that appears (or **Cancel**). Deletion cascades — all person-attachments and links referring to this
 event are removed automatically, but the persons themselves survive.
@@ -430,7 +454,7 @@ bookmark it or send it to a colleague (they need their own account).
 - **Predicted links** draws as pink dashed lines up to 10 suggested
   associations between persons on screen (the same as on the Persons page)
   and up to 10 possibly related events among the events on screen (the same
-  as in the event panel, §4.6), the strongest first. They do not move the
+  as in the event panel, §4.7), the strongest first. They do not move the
   layout. Click a dashed line to see its reasons and score. Confirm or
   dismiss a person suggestion on the Persons page, an event suggestion in
   the event's panel on the Map page. The lines are updated when nodes are
@@ -471,7 +495,31 @@ anything, **Open** the event or person.
 
 ---
 
-## 7. Understanding what you see on first launch
+## 7. Statistics page
+An overview of the data, open to every role. **From** and **To** (dates,
+both included) with **Apply** limit the event figures to a period; **All
+time** removes the limit.
+
+- **Tiles:** events (in the period), persons, places, event links and
+  associations (always the whole database).
+- **Events by type** and **by severity**, as bars with counts.
+- **Events per month:** one column per calendar month (UTC), empty months
+  included. Hover over a column for its month and count.
+- **Hotspots:** the 10 places with most events in the period and their most
+  common type. **Map** opens the map at that place.
+- **Most connected persons** (whole database): the 10 persons with the
+  highest **degree**, the number of events they take part in (in any role
+  but officer) plus their recorded associations. **Person** opens the person
+  on the Persons page, **Graph** their neighbourhood. Persons with the same
+  name are different persons; check before drawing conclusions.
+- **Connected components** (whole database): groups of events and persons
+  joined by roles (not officer), event links and associations. Shared
+  places do not join. The table shows how many groups there are of each
+  size and what share of all events and persons they hold. Single nodes are
+  events with nobody and no links, or persons with no events and no
+  associations.
+
+## 8. Understanding what you see on first launch
 
 The app ships with **seeded demo data** in Development mode: around 50
 persons and 30 events spread across Prague, Kyiv, Lviv, and Berlin, plus
@@ -482,7 +530,7 @@ sees the same picture. If the database is empty the first `dotnet run`
 inserts the demo data automatically.
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 **"I don't see any pins."**
 - Zoom out — you may be looking at an empty region.
