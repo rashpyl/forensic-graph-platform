@@ -179,6 +179,14 @@ cd backend/src/ForensicGraph.Api
 dotnet user-secrets set "ConnectionStrings:Postgres" "Host=…"
 ```
 
+Settings for running behind a reverse proxy (used by the Docker setup, §10):
+
+| Key | Meaning |
+|---|---|
+| `Bootstrap:AdminEmail`, `Bootstrap:AdminPassword` | The first administrator, created at start while there are no users (outside Development there are no demo accounts). |
+| `ReverseProxy:KnownNetworks` | Comma-separated CIDR networks whose `X-Forwarded-For` / `X-Forwarded-Proto` are trusted (one proxy hop). Not set: the headers are ignored. |
+| `DataProtection:KeysPath` | Folder for the keys of the session and antiforgery cookies; without it a container restart signs everybody out. |
+
 ### 3.5 CORS
 `AddForensicGraphCors` allows exactly one origin: `http://localhost:5173`.
 This is deliberate — for MVP we don't need multiple origins and refusing
@@ -901,3 +909,57 @@ python3 -m http.server 8000
   Attaching an event to a location while the location's last other event
   is being deleted is a rare race: the database rejects the save, the user
   gets 409 Conflict and repeating the request succeeds.
+
+## 10. Deployment with Docker
+
+`docker-compose.yml` at the root starts the whole application (README, "Run everything
+with Docker"). The images: `backend/Dockerfile` (targets `api` and `generator`),
+`frontend/Dockerfile` (nginx with the built app), `ml/Dockerfile` (the batch job).
+
+**Start order.** `postgres` (healthy) → `migrate` (exits 0) → `api` (healthy:
+`GET /healthz` from inside the container) → `seed` (exits 0) → `ml`; `web` starts when
+the API is healthy. A failed one-shot step stops the ones after it.
+
+- **Migrations are explicit.** Outside Development the API refuses to start with pending
+  migrations (`PersistenceConfigurationExtensions`), so a schema change is never applied
+  by accident. `migrate` runs the EF Core migration bundle (`efbundle`, built in the API
+  image with `dotnet ef migrations bundle`) before the API starts.
+- **Demo data** comes from the generator with `--if-empty`: only an empty database is
+  filled, so data entered in the application survives restarts. The dataset is the one
+  of the experiments (10 000 events, seed 42, `--event-chains`; `FG_DEMO_EVENTS` changes
+  the size). `ml` then stores the same 5 842 suggestions as on `fg_ev_10k`.
+- **TLS** ends at nginx (`frontend/nginx/default.conf`): HTTPS on port 8443, TLS 1.2
+  and 1.3, plain HTTP on that port redirected. On the first start
+  `10-self-signed-cert.sh` creates a self-signed certificate for `localhost` in the
+  volume `forensic-graph-web-certs`; a trusted certificate can be put there instead
+  (`cert.pem`, `key.pem`).
+- **The API is not published.** Only nginx is reachable from the host (the database port
+  stays published for development). The API runs in Production mode: Secure cookies,
+  HSTS and HTTPS redirection (localhost is excluded from HSTS by ASP.NET Core), no
+  Swagger, no stack traces, no demo accounts.
+- **Forwarded headers.** nginx sets `X-Forwarded-For` to the client address (it does not
+  append) and `X-Forwarded-Proto`; the API trusts them only from the compose network
+  (`ReverseProxy:KnownNetworks`, the subnet fixed in compose, `FG_DOCKER_SUBNET`). The
+  login rate limit therefore counts per real client, and a client cannot reset it by
+  sending its own `X-Forwarded-For`.
+- **Security headers of the app** (`frontend/nginx/security-headers.inc`): a CSP that
+  allows scripts only from the site itself, styles also inline (Vue and Leaflet set
+  element styles), images also from the OpenStreetMap tile servers, requests only to the
+  site itself; plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+  No HSTS for `localhost`, which would force HTTPS on every local port, including the
+  Vite dev server. The API keeps its own stricter headers on `/api`.
+- **Non-root.** The API, generator and ML containers run as unprivileged users.
+- **Keys** of the session and antiforgery cookies are kept in the volume
+  `forensic-graph-api-keys` (`DataProtection:KeysPath`), so a restart does not sign users
+  out. They are stored unencrypted in that volume (the API logs a warning about it); a
+  real deployment would protect them with a certificate or a key vault.
+
+**Checked** without Docker images (the cloud environment cannot pull them): the same
+commands as the containers, on one machine: migration bundle on an empty database (10
+migrations, audit triggers, `graph_edges` view), API in Production behind nginx with the
+generated certificate, generator `--if-empty` twice (second run writes nothing), ML job
+(5 842 suggestions). In Chrome: sign-in, map, event suggestions, statistics, graph and a
+reloaded deep link work with no CSP violation; the cookies are `Secure`, `HttpOnly`,
+`SameSite=Strict`; a sixth login attempt within a minute gets 429 although every attempt
+sent a different `X-Forwarded-For`; a session survives an API restart.
+

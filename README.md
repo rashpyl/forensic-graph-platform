@@ -15,7 +15,44 @@ This repository currently covers the **annual project** scope:
 - Map visualization with filtering
 - Basic statistical module
 
-## Setup
+## Run everything with Docker
+
+One command starts the whole application with the synthetic demo data (Docker Desktop
+or Docker Engine with Compose v2):
+
+```bash
+cp .env.example .env          # once; change FG_ADMIN_PASSWORD in .env
+docker compose up --build
+```
+
+The first start builds the images and takes a few minutes. When the log shows the
+`ml` job's `Run 1: … suggestions stored`, open **https://localhost:8443** and sign in
+with `FG_ADMIN_EMAIL` / `FG_ADMIN_PASSWORD` from `.env`. The certificate is self-signed
+for `localhost`, so the browser asks once to accept it. More users (Analyst, Viewer) are
+created on the **Users** page.
+
+What runs:
+
+| Service | What it does |
+|---|---|
+| `postgres` | the database (volume `forensic-graph-postgres-data`) |
+| `migrate` | applies the database migrations (EF Core migration bundle), then exits |
+| `api` | the ASP.NET Core API in Production mode; creates the first administrator |
+| `seed` | writes the demo dataset (10 000 events, seed 42, with event chains) into an empty database, then exits; does nothing when data is there |
+| `ml` | trains the event-link model and stores the suggestions, then exits; runs on every start |
+| `web` | nginx: HTTPS, the built Vue app, `/api` forwarded to the API |
+
+Useful commands:
+
+```bash
+docker compose run --rm ml       # recompute event suggestions after new links
+docker compose down              # stop (data is kept)
+docker compose down -v           # stop and delete all data, certificates and keys
+```
+
+Details (security settings, volumes): Developer Guide §10.
+
+## Setup for development
 
 The app has three moving parts: **PostgreSQL**, the **ASP.NET Core API**, and the **Vue 3 client**.
 Bring them up in that order.
