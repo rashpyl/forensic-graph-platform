@@ -8,7 +8,8 @@ WORKDIR /app
 COPY requirements.lock ./
 RUN pip install --no-cache-dir -r requirements.lock \
  && useradd --uid 10001 --no-create-home fgml
-COPY fgml ./fgml
+# --chown: readable for the user below whatever the file modes on the host are.
+COPY --chown=fgml fgml ./fgml
 ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
 USER fgml
 ENTRYPOINT ["python", "-m", "fgml.run_all"]
