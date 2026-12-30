@@ -1,0 +1,71 @@
+kind,n,metric,value,low,high
+all,1135,type@1,0.988,0.981,0.994
+all,1135,type@1 same as last,0.987,0.98,0.994
+all,1135,hour@3,0.337,0.276,0.408
+all,1135,hour@3 case only,0.307,0.239,0.375
+all,1135,hour@3 type only,0.25,0.207,0.299
+all,1135,weekday@2,0.331,0.289,0.373
+all,1135,weekday@2 case only,0.323,0.277,0.369
+all,1135,weekday@2 type only,0.285,0.256,0.315
+all,1135,place@1,0.697,0.632,0.763
+all,1135,place@3,0.81,0.762,0.856
+all,1135,place@1 last place,0.685,0.616,0.751
+all,1135,place@1 most visited,0.695,0.629,0.764
+all,1135,place in radius,0.805,0.783,0.826
+all,1135,radius km,0.268,,
+courier,18,type@1,0.222,0.067,0.333
+courier,18,type@1 same as last,0.222,0.067,0.333
+courier,18,hour@3,0.278,0.108,0.5
+courier,18,hour@3 case only,0.056,0.0,0.217
+courier,18,hour@3 type only,0.278,0.108,0.5
+courier,18,weekday@2,0.167,0.0,0.368
+courier,18,weekday@2 case only,0.111,0.0,0.238
+courier,18,weekday@2 type only,0.167,0.0,0.368
+courier,18,place@1,0.0,0.0,0.0
+courier,18,place@3,0.0,0.0,0.0
+courier,18,place@1 last place,0.0,0.0,0.0
+courier,18,place@1 most visited,0.0,0.0,0.0
+courier,18,place in radius,0.222,0.067,0.333
+courier,18,radius km,3.679,,
+crew series,733,type@1,1.0,1.0,1.0
+crew series,733,type@1 same as last,0.999,0.996,1.0
+crew series,733,hour@3,0.183,0.152,0.21
+crew series,733,hour@3 case only,0.15,0.12,0.176
+crew series,733,hour@3 type only,0.171,0.144,0.197
+crew series,733,weekday@2,0.371,0.31,0.43
+crew series,733,weekday@2 case only,0.312,0.251,0.379
+crew series,733,weekday@2 type only,0.308,0.263,0.351
+crew series,733,place@1,0.955,0.938,0.971
+crew series,733,place@3,0.999,0.996,1.0
+crew series,733,place@1 last place,0.959,0.942,0.974
+crew series,733,place@1 most visited,0.955,0.938,0.971
+crew series,733,place in radius,0.821,0.794,0.846
+crew series,733,radius km,0.244,,
+skimming,101,type@1,1.0,1.0,1.0
+skimming,101,type@1 same as last,1.0,1.0,1.0
+skimming,101,hour@3,0.158,0.086,0.225
+skimming,101,hour@3 case only,0.139,0.068,0.218
+skimming,101,hour@3 type only,0.149,0.081,0.223
+skimming,101,weekday@2,0.218,0.133,0.299
+skimming,101,weekday@2 case only,0.307,0.213,0.416
+skimming,101,weekday@2 type only,0.198,0.123,0.288
+skimming,101,place@1,0.0,0.0,0.0
+skimming,101,place@3,0.03,0.0,0.071
+skimming,101,place@1 last place,0.02,0.0,0.053
+skimming,101,place@1 most visited,0.0,0.0,0.0
+skimming,101,place in radius,0.752,0.674,0.826
+skimming,101,radius km,3.983,,
+stalking,283,type@1,1.0,1.0,1.0
+stalking,283,type@1 same as last,1.0,1.0,1.0
+stalking,283,hour@3,0.802,0.761,0.837
+stalking,283,hour@3 case only,0.788,0.742,0.828
+stalking,283,hour@3 type only,0.491,0.352,0.617
+stalking,283,weekday@2,0.279,0.223,0.332
+stalking,283,weekday@2 case only,0.371,0.326,0.409
+stalking,283,weekday@2 type only,0.261,0.224,0.308
+stalking,283,place@1,0.322,0.235,0.413
+stalking,283,place@3,0.65,0.582,0.723
+stalking,283,place@1 last place,0.254,0.189,0.314
+stalking,283,place@1 most visited,0.314,0.22,0.41
+stalking,283,place in radius,0.82,0.792,0.847
+stalking,283,radius km,0.581,,

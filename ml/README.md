@@ -171,6 +171,68 @@ through other events), and replaces `event_link_suggestions` with the 10 best pa
 event from probability 0.2, with a row in `event_link_model_runs`. The tables come from
 the application's migrations. Run it again after new events or links are recorded.
 
+## Forecast of the next event
+
+How does a case go on? A *case* is a group of at least 2 events joined by recorded event
+links. The model learns from the history of all cases (`fgml/forecast/`):
+
+- **Whether:** logistic regression on weekly snapshots of every case gives the probability of
+  another event within 7 and 30 days. Features: time since the last event, average interval,
+  number of events, events in the last 30 days, distance between the places, type.
+- **What and when:** the case's own habit (its types, hours, weekdays) mixed with what is usual
+  after such an event. The weight of the mixture and the smoothing of the hours are learned
+  by maximum likelihood per type of the last event. Hours are local (Europe/Prague), so a
+  habit survives the change to summer time.
+- **Where:** a conditional logit ranks the places the case has used by visits and recency; the
+  radius holds 80 % of the next events of similar cases.
+
+```bash
+.venv/bin/python -m fgml.forecast.job --database fg_ev_10k --as-of 2026-02-27
+.venv/bin/python -m fgml.run_all --database forensic        # suggestions and forecasts
+.venv/bin/python -m experiments.forecast                     # about 1 min
+.venv/bin/python -m experiments.forecast --links all
+```
+
+**Check forward in time** (`experiments/forecast.py`): trained on everything up to a cut-off,
+checked on what follows, for cut-offs at 50, 60, 70, 80 and 90 % of the two years, seeds
+42-44. The model learns from recorded links; what really followed comes from the ground
+truth. Average precision (AP) with 95 % bootstrap intervals over cases, for *active* cases
+(last event at most 30 days ago; 37 % of them went on within 30 days):
+
+| Another event within | Model | Most recent first | Largest first |
+|---|---|---|---|
+| 7 days | 0.524 [0.469-0.576] | 0.265 | 0.301 |
+| 30 days | 0.736 [0.700-0.769] | 0.516 | 0.432 |
+| 30 days, all links recorded | 0.872 [0.852-0.889] | 0.598 | 0.396 |
+
+Given that there is a next event (676 events, recorded links):
+
+| Hit | All | Stalking | Baseline (all / stalking) |
+|---|---|---|---|
+| Hour among the 3 most likely | 0.383 | 0.724 | case's own hours 0.371 / 0.693 |
+| Weekday among the 2 most likely | 0.359 | 0.280 | case's own days 0.330 / 0.352 |
+| Within 500 m of the best place | 0.623 | 0.303 | most visited place 0.624 / 0.307 |
+| Within 500 m of one of the 3 best | 0.772 | 0.617 | - |
+| Within the learned radius (target 0.8) | 0.837 | 0.782 | - |
+
+What this shows, and what not:
+
+- *Whether* is where learning helps: clearly better than the simple rules.
+- *Hours* are predictable for stalking, where the offender has a rhythm. The gain over simply
+  counting the case's own hours is small and within the intervals. For the other cases the
+  hours are close to chance (3 of 24 is 0.125).
+- *Weekdays* are close to chance (2 of 7 is 0.286): the generator gives cases no weekday habit.
+- *Places:* the learned ranking is no better than taking the most visited place.
+- *Type* is nearly always the type of the last event (0.993 against 0.991 for that rule).
+- **Probabilities:** with half of the chain links recorded they are too low (estimated 30 %,
+  happened in 64 %), because continuations that nobody linked count as "no". With all links
+  recorded they are close (estimated 90 %, happened in 89 %).
+- All of it holds for generated data, whose regularities the generator put there. How
+  predictable real cases are is not known from this experiment.
+
+Results: `results/forecast_whether*.csv`, `forecast_reliability*.csv`, `forecast_details*.csv`
+(`_all_links`: every true link recorded).
+
 ## Data
 
 Nothing in `data/` is committed (`.gitignore`).
@@ -275,6 +337,11 @@ fgml/events/model.py       logistic regression for event links, cross-fitting, e
 fgml/events/evaluation.py  positives (cases joined), baselines, metrics
 fgml/events/explain.py     reasons of a suggestion in words
 fgml/events/suggest.py     batch job: train on a database, store suggestions for the application
+fgml/forecast/cases.py     cases at a moment, snapshots and next events, built from the past only
+fgml/forecast/model.py     the forecast model: whether, what, when, where
+fgml/forecast/job.py       batch job: learn from a database, store a forecast per case
+fgml/run_all.py            both batch jobs, as in Docker
+experiments/forecast.py    forecast checked forward in time -> results/forecast_*.csv
 experiments/event_links.py event-link experiments -> results/event_link*.csv
 experiments/event_link_reliability.py  shown probability vs share correct -> results/event_link_reliability.csv
 tests/                   pytest

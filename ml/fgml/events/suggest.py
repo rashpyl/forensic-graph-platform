@@ -121,23 +121,30 @@ def store(conn: psycopg.Connection, suggestions: pd.DataFrame, model: M.EventLin
     return run_id
 
 
+def run(database: str, dsn: str) -> str:
+    """Compute and store; returns the line to print."""
+    start = time.time()
+    data = D.load(database, dsn=dsn)  # a registered ground truth is read but not used
+    if len(data.links) < MIN_TRAINING_LINKS:
+        raise ValueError(f"Only {len(data.links)} recorded event links; at least {MIN_TRAINING_LINKS} are needed to train.")
+    suggestions, model, candidates = compute(data)
+    with psycopg.connect(f"{dsn} dbname={database}") as conn:
+        run_id = store(conn, suggestions, model, candidates)
+    return (
+        f"Run {run_id}: {len(data.events)} events, {candidates} candidate pairs, trained on {model.n_pos} links and "
+        f"{model.n_neg} other pairs, {len(suggestions)} suggestions stored in {time.time() - start:.1f} s."
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--database", required=True)
     parser.add_argument("--dsn", default=os.environ.get("FG_ML_DSN", DEFAULT_DSN), help="connection without dbname")
     args = parser.parse_args()
-
-    start = time.time()
-    data = D.load(args.database, dsn=args.dsn)  # a registered ground truth is read but not used
-    if len(data.links) < MIN_TRAINING_LINKS:
-        raise SystemExit(f"Only {len(data.links)} recorded event links; at least {MIN_TRAINING_LINKS} are needed to train.")
-    suggestions, model, candidates = compute(data)
-    with psycopg.connect(f"{args.dsn} dbname={args.database}") as conn:
-        run_id = store(conn, suggestions, model, candidates)
-    print(
-        f"Run {run_id}: {len(data.events)} events, {candidates} candidate pairs, trained on {model.n_pos} links and "
-        f"{model.n_neg} other pairs, {len(suggestions)} suggestions stored in {time.time() - start:.1f} s."
-    )
+    try:
+        print(run(args.database, args.dsn))
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
 
 
 if __name__ == "__main__":
