@@ -41,6 +41,12 @@ public static class GeneratorRunner
         await db.Database.MigrateAsync(cancellationToken);
         if (!options.Wipe && await DatasetWriter.HasDataAsync(db, cancellationToken))
         {
+            if (options.IfEmpty)
+            {
+                await output.WriteLineAsync("The database already contains data; nothing was written (--if-empty).");
+                return Success;
+            }
+
             await error.WriteLineAsync("The database already contains events, persons or locations. Use --wipe to replace them.");
             return DatabaseNotEmpty;
         }

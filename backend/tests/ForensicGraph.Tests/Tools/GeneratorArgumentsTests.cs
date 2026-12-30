@@ -55,6 +55,13 @@ public sealed class GeneratorArgumentsTests
     }
 
     [Fact]
+    public void Reads_if_empty()
+    {
+        Assert.True(GeneratorArguments.Parse(["--connection", "Host=x", "--events", "500", "--if-empty"])!.IfEmpty);
+        Assert.False(GeneratorArguments.Parse(["--connection", "Host=x", "--events", "500"])!.IfEmpty);
+    }
+
+    [Fact]
     public void Help_returns_null() => Assert.Null(GeneratorArguments.Parse(["--help"]));
 
     [Theory]
@@ -70,6 +77,7 @@ public sealed class GeneratorArgumentsTests
     [InlineData("--connection", "--events", "100")]
     [InlineData("--connection", "Host=x", "--events", "100", "--event-link-recorded-share", "0.3")]
     [InlineData("--connection", "Host=x", "--events", "100", "--event-chains", "--event-link-recorded-share", "2")]
+    [InlineData("--connection", "Host=x", "--events", "100", "--wipe", "--if-empty")]
     public void Rejects_invalid_input(params string[] args) =>
         Assert.Throws<ArgumentException>(() => GeneratorArguments.Parse(args));
 }

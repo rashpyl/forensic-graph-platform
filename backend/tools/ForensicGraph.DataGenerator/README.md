@@ -20,14 +20,16 @@ dotnet run --project backend/tools/ForensicGraph.DataGenerator -- \
 | `--events` | Number of crime events, 10 to 1 000 000. |
 | `--seed` | Random seed, default `42`. |
 | `--wipe` | Empty `crime_events`, `persons`, `locations`, `event_persons`, `event_links`, `person_associations`, `dismissed_suggestions`, `event_link_suggestions`, `event_link_model_runs` and `dismissed_event_suggestions` first. Users and the audit log stay. |
+| `--if-empty` | Write only into a database without events, persons and locations; otherwise write nothing and exit with `0`. For start-up scripts such as the Docker demo, which run on every start. Not together with `--wipe`. |
 | `--truth` | Where to write the ground truth. Default `data/synthetic/ground_truth-<events>-seed<seed>.json` (with `-no-officers` when officers are left out), relative to the current directory; the folder is created if needed. |
 | `--no-officers` | Leave police officers out. Everything else (events, other people, associations, ids) stays the same as with officers. |
 | `--recorded-share` | Share of crew associations that are recorded, 0 to 1, default `0.7`. Only for sensitivity experiments; everything except which crew associations are recorded stays the same, and the truth file gets the suffix `-recorded<share>`. |
 | `--event-chains` | Add event chains for event-link prediction and their decoys (see [Event chains](#event-chains)), on top of `--events`. The truth file gets the suffix `-chains`. |
 | `--event-link-recorded-share` | Share of chain links that are recorded, 0 to 1, default `0.5`; needs `--event-chains`. The truth file gets the suffix `-chains-linked<share>`. |
 
-Exit codes: `0` done, `1` the database already has events, persons or
-locations and `--wipe` was not given, `2` invalid options.
+Exit codes: `0` done (or nothing to do with `--if-empty`), `1` the database
+already has events, persons or locations and neither `--wipe` nor
+`--if-empty` was given, `2` invalid options.
 
 Use a separate database (for example `forensic_bench`), not the development
 one. If the API runs against the generated database, the demo seeder skips it

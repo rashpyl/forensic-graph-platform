@@ -14,7 +14,8 @@ public sealed record GeneratorArguments(
     string TruthPath,
     bool Officers,
     double RecordedShare = DatasetGenerator.DefaultRecordedShare,
-    EventChainOptions? Chains = null)
+    EventChainOptions? Chains = null,
+    bool IfEmpty = false)
 {
     public const int MinEvents = 10;
     public const int MaxEvents = 1_000_000;
@@ -29,6 +30,8 @@ public sealed record GeneratorArguments(
           --events <n>           number of crime events, 10 to 1000000 (required)
           --seed <n>             random seed, default 42
           --wipe                 delete existing events, persons, locations, links, associations, suggestions and dismissals first
+          --if-empty             write only into a database without events, persons and locations;
+                                 otherwise do nothing and exit with 0 (for start-up scripts)
           --truth <path>         where to write the ground truth, default
                                  data/synthetic/ground_truth-<events>-seed<seed>.json
           --no-officers          leave police officers out of the events
@@ -50,6 +53,7 @@ public sealed record GeneratorArguments(
         int? events = null;
         var seed = DefaultSeed;
         var wipe = false;
+        var ifEmpty = false;
         string? truthPath = null;
         var officers = true;
         var recordedShare = DatasetGenerator.DefaultRecordedShare;
@@ -64,6 +68,9 @@ public sealed record GeneratorArguments(
                     return null;
                 case "--wipe":
                     wipe = true;
+                    break;
+                case "--if-empty":
+                    ifEmpty = true;
                     break;
                 case "--no-officers":
                     officers = false;
@@ -109,6 +116,11 @@ public sealed record GeneratorArguments(
             throw new ArgumentException($"--events must be between {MinEvents} and {MaxEvents}.");
         }
 
+        if (wipe && ifEmpty)
+        {
+            throw new ArgumentException("--wipe and --if-empty cannot be used together.");
+        }
+
         if (linkShare is not null && !chains)
         {
             throw new ArgumentException("--event-link-recorded-share needs --event-chains.");
@@ -125,7 +137,8 @@ public sealed record GeneratorArguments(
             truthPath ?? DefaultTruthPath(count, seed, officers, recordedShare, chainOptions),
             officers,
             recordedShare,
-            chainOptions);
+            chainOptions,
+            ifEmpty);
     }
 
     /// <summary>One file per dataset, so generating another size does not overwrite it.</summary>

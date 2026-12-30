@@ -24,6 +24,7 @@ builder.Services.AddForensicGraphSwagger();
 builder.Services.AddForensicGraphCors();
 builder.Services.AddForensicGraphInfrastructure(builder.Configuration);
 builder.Services.AddForensicGraphSecurity(builder.Environment);
+builder.Services.AddForensicGraphHosting(builder.Configuration);
 
 var app = builder.Build();
 
@@ -35,6 +36,7 @@ if (app.Environment.IsDevelopment())
     await DatabaseSeeder.SeedAsync(app.Services);
 }
 
+app.UseForensicGraphForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

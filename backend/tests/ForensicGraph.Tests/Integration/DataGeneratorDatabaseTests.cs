@@ -30,6 +30,8 @@ public sealed class DataGeneratorDatabaseTests
             Assert.Equal(expected.Truth.ToJson(), await File.ReadAllTextAsync(truthPath));
 
             Assert.Equal(GeneratorRunner.DatabaseNotEmpty, await RunAsync(args));
+            Assert.Equal(GeneratorRunner.Success, await RunAsync([.. args, "--if-empty", "--seed", "4"]));
+            await AssertStoredAsync(connection, expected); // unchanged: seed 4 was not written
 
             Assert.Equal(GeneratorRunner.Success, await RunAsync([.. args, "--wipe"]));
             await AssertStoredAsync(connection, expected);
