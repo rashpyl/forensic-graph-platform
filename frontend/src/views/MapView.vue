@@ -27,8 +27,9 @@ import EventDetailPanel from '@/components/EventDetailPanel.vue'
  * tooltip (title + address + type + severity); click loads the event detail into
  * the side panel via <c>eventsStore.select()</c>.
  *
- * A type filter (top right) narrows the markers on the client; the choice is
- * remembered in localStorage.
+ * A period and a type filter (top right) narrow the markers on the client. The types are
+ * remembered in localStorage; the period only until the page is reloaded, so that events
+ * are never missing because of a period chosen days ago.
  *
  * When the user hits "New Event" in the navbar the UI store flips into
  * <c>isPickingLocation</c> mode: the map swaps its cursor + click handler
@@ -48,7 +49,7 @@ const eventsStore = useEventsStore()
 const personsStore = usePersonsStore()
 const uiStore = useUiStore()
 const { points, truncated, isLoading, error, selected } = storeToRefs(eventsStore)
-const { isPickingLocation, caseOnMap } = storeToRefs(uiStore)
+const { isPickingLocation, caseOnMap, mapFrom, mapTo } = storeToRefs(uiStore)
 
 const mapContainer = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
@@ -95,9 +96,34 @@ function toggleType(type: EventType) {
   activeTypes.value = next.length === eventTypes.length ? [] : next
 }
 
+// ── Period filter ───────────────────────────────────────────────
+/** Midnight of a local day `yyyy-MM-dd`, moved by `addDays`; null when no day is chosen. */
+function localMidnight(day: string, addDays = 0): number | null {
+  const [y, m, d] = day.split('-').map(Number)
+  return y && m && d ? new Date(y, m - 1, d + addDays).getTime() : null
+}
+
+const isPeriodReversed = computed(() => !!mapFrom.value && !!mapTo.value && mapFrom.value > mapTo.value)
+
+/** Events of the chosen period; the days are local, like the times shown in the panel. */
+const periodEvents = computed(() => {
+  const from = localMidnight(mapFrom.value)
+  const to = localMidnight(mapTo.value, 1)
+  if (from === null && to === null) return points.value
+  return points.value.filter((e) => {
+    const at = Date.parse(e.occurredAt)
+    return (from === null || at >= from) && (to === null || at < to)
+  })
+})
+
+function clearPeriod() {
+  mapFrom.value = ''
+  mapTo.value = ''
+}
+
 const typeCounts = computed(() => {
   const counts = new Map<EventType, number>()
-  for (const e of points.value) {
+  for (const e of periodEvents.value) {
     counts.set(e.eventType, (counts.get(e.eventType) ?? 0) + 1)
   }
   return counts
@@ -105,8 +131,8 @@ const typeCounts = computed(() => {
 
 const visibleEvents = computed(() =>
   activeTypes.value.length
-    ? points.value.filter((e) => activeTypes.value.includes(e.eventType))
-    : points.value,
+    ? periodEvents.value.filter((e) => activeTypes.value.includes(e.eventType))
+    : periodEvents.value,
 )
 
 const canvasClass = computed(() => ({
@@ -391,7 +417,16 @@ onBeforeUnmount(() => {
       <button class="cancel-link" @click="uiStore.clearCaseOnMap()">clear</button>
     </div>
 
-    <div class="type-filter" role="group" aria-label="Filter events by type">
+    <div class="type-filter" role="group" aria-label="Filter events by period and type">
+      <div class="legend-title period-title">
+        Period
+        <button v-if="mapFrom || mapTo" class="clear-link" @click="clearPeriod">All time</button>
+      </div>
+      <div class="period">
+        <label>From <input v-model.lazy="mapFrom" type="date" /></label>
+        <label>To <input v-model.lazy="mapTo" type="date" /></label>
+      </div>
+      <div v-if="isPeriodReversed" class="period-error">The period ends before it starts.</div>
       <div class="legend-title">Event type</div>
       <div class="type-chips">
         <button
@@ -534,6 +569,55 @@ onBeforeUnmount(() => {
   font-size: 0.8rem;
   color: #e2e8f0;
   z-index: 500;
+}
+
+.period-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.clear-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: #cbd5e1;
+  font: inherit;
+  font-weight: 400;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.period {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.period label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #94a3b8;
+  font-size: 0.75rem;
+}
+
+.period input {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid #2d3148;
+  border-radius: 6px;
+  background: #1a1d27;
+  color: #e2e8f0;
+  color-scheme: dark;
+  font: inherit;
+}
+
+.period-error {
+  margin: -4px 0 8px;
+  color: #fca5a5;
 }
 
 .type-chips {

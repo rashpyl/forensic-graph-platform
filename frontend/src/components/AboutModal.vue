@@ -25,31 +25,34 @@ function close() {
 
       <div class="dialog-body">
         <p>
-          This is a diploma-project demo of an <strong>interactive investigation map</strong>.
-          Police can pin crime events on a world map, attach persons in specific
-          roles (victim, suspect, witness, perpetrator, reporter, officer),
-          and manually connect related events.
+          A web application for police analysts. It records events, persons and places, shows
+          how they are connected on a map and in a graph, and suggests connections that have
+          not been recorded.
         </p>
 
         <h3>What you can do</h3>
         <ul>
-          <li>Browse events across cities.</li>
-          <li>Hover a marker for a compact summary; click for full detail.</li>
-          <li>Create a new event with the <em>+ New Event</em> button.</li>
-          <li>Assign persons to an event with role-scoped autocomplete.</li>
-          <li>Link related events manually.</li>
-          <li>Delete events or unassign / unlink at any time.</li>
+          <li><strong>Map:</strong> browse events, filter them by period and type, open an event for its details.</li>
+          <li><strong>Persons:</strong> search persons, see their events and associations.</li>
+          <li><strong>Graph:</strong> explore the connections of an event, person or place, find the shortest path between two of them.</li>
+          <li><strong>Statistics:</strong> counts, trends, places with most events, most connected persons.</li>
+          <li><strong>Case analysis:</strong> when and where the linked events of one case happened.</li>
+          <li><strong>Predictions:</strong> possible associations between persons, possibly related events and the possible next event of a case.</li>
         </ul>
+        <p>
+          Predictions are hypotheses to check. They are never recorded unless an analyst
+          confirms them. Viewers can read; analysts and administrators can also change data.
+        </p>
 
         <h3>Stack</h3>
         <p>
-          Vue 3 + TypeScript + Pinia + Leaflet on the frontend, ASP.NET Core 9
-          + EF Core + PostgreSQL on the backend, clean-architecture layered
-          (Domain / Application / Infrastructure / Api).
+          Vue 3, TypeScript, Pinia, Leaflet and Cytoscape.js; ASP.NET Core 9, EF Core and
+          PostgreSQL; Python and scikit-learn for the predictions.
         </p>
 
         <p class="footer-note">
-          Version: MVP.
+          Bachelor thesis <em>Graph-Based Analytical System for Supporting Police Investigations</em>,
+          Faculty of Mathematics and Physics, Charles University. The demo data are synthetic.
         </p>
       </div>
 

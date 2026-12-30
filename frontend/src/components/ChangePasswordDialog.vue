@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/services/authApi'
 import { formatApiError } from '@/services/apiError'
+import { PASSWORD_MIN_LENGTH } from '@/composables/usePasswordPolicy'
 
 /**
  * Lets the signed-in user replace the password an Admin gave them, so the
@@ -15,8 +16,6 @@ const uiStore = useUiStore()
 const authStore = useAuthStore()
 const { isChangePasswordDialogOpen } = storeToRefs(uiStore)
 const { isAuthenticated } = storeToRefs(authStore)
-
-const MinLength = 12
 
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -55,8 +54,8 @@ async function submit() {
     error.value = 'Enter your current password.'
     return
   }
-  if (newPassword.value.length < MinLength) {
-    error.value = `The new password must be at least ${MinLength} characters.`
+  if (newPassword.value.length < PASSWORD_MIN_LENGTH) {
+    error.value = `The new password must be at least ${PASSWORD_MIN_LENGTH} characters.`
     return
   }
   if (newPassword.value !== confirmPassword.value) {
@@ -94,7 +93,7 @@ async function submit() {
             <input v-model="currentPassword" type="password" autocomplete="current-password" required />
           </label>
           <label class="field">
-            <span class="field-label">New password ({{ MinLength }}+ characters)</span>
+            <span class="field-label">New password ({{ PASSWORD_MIN_LENGTH }}+ characters)</span>
             <input v-model="newPassword" type="password" autocomplete="new-password" required />
           </label>
           <label class="field">

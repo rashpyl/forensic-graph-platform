@@ -9,7 +9,8 @@ import type { CrimeEventDto, PersonDto } from '@/types/api'
  *  - Open/closed flags for the modal dialogs and the About modal.
  *  - The event / person being edited: the "new" dialogs switch to edit mode
  *    while one is set.
- *  - Where the map was looked at, so coming back to it shows the same place.
+ *  - Where the map was looked at and its period filter, so coming back to it shows
+ *    the same thing.
  */
 
 /** Centre and zoom of the map; kept for the browser tab and dropped on sign-out. */
@@ -49,6 +50,9 @@ export const useUiStore = defineStore('ui', () => {
   const isAboutModalOpen = ref(false)
   const isChangePasswordDialogOpen = ref(false)
   const mapView = ref<MapViewState | null>(loadMapView())
+  /** Period filter of the map: local days `yyyy-MM-dd`, both included; empty means no limit. */
+  const mapFrom = ref('')
+  const mapTo = ref('')
   /** The events of a case marked on the map (Case analysis → Show the case on the map). */
   const caseOnMap = ref<CaseOnMap | null>(null)
 
@@ -129,6 +133,8 @@ export const useUiStore = defineStore('ui', () => {
 
   function resetMapView(): void {
     mapView.value = null
+    mapFrom.value = ''
+    mapTo.value = ''
     try {
       sessionStorage.removeItem(MAP_VIEW_KEY)
     } catch {
@@ -149,6 +155,8 @@ export const useUiStore = defineStore('ui', () => {
     isAboutModalOpen,
     isChangePasswordDialogOpen,
     mapView,
+    mapFrom,
+    mapTo,
     startPickingLocation,
     cancelPicking,
     locationPicked,

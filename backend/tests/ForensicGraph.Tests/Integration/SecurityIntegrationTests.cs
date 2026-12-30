@@ -232,6 +232,19 @@ public sealed class SecurityIntegrationTests : IClassFixture<SecurityIntegration
         Assert.Equal(HttpStatusCode.NoContent, changedBack.StatusCode);
     }
 
+    [SkippableTheory]
+    [InlineData("fourteen-chars", HttpStatusCode.BadRequest)]
+    [InlineData("fifteen-chars-x", HttpStatusCode.Created)]
+    public async Task Passwords_need_at_least_15_characters(string password, HttpStatusCode expected)
+    {
+        Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
+
+        var response = await _s.Admin.PostAsync("/api/users",
+            new { email = $"length-{password.Length}@forensic.local", displayName = "Password length", role = "Viewer", password });
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     private async Task<(Guid Id, uint Version)> CreatePersonAsync(string? passport, string? phone)
     {
         var response = await _s.Analyst.PostAsync("/api/persons", new

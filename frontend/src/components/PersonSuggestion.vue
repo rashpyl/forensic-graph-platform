@@ -4,9 +4,10 @@ import { formatDateEU } from '@/composables/useDateTime'
 import type { PersonListItemDto } from '@/types/api'
 
 /**
- * One person in an autocomplete list: the name, and below it what tells
- * namesakes apart — citizenship, number of events and the latest one, e.g.
- * "CZ · 4 events · last: Apartment burglary, Brno, 12.10.2026".
+ * One person in an autocomplete list: the name, and below it what tells namesakes
+ * apart — citizenship and passport number, e.g. "CZ · passport CZ8882910" (masked by
+ * the server for a Viewer). A person without a passport number is told apart by their
+ * events: "CZ · no passport number · 4 events, last: Apartment burglary, Brno, 12.10.2026".
  */
 const props = defineProps<{
   person: PersonListItemDto
@@ -22,12 +23,15 @@ const details = computed(() => {
   const p = props.person
   const parts: string[] = []
   if (p.citizenships.length) parts.push(p.citizenships.join(', '))
-  parts.push(p.eventCount === 1 ? '1 event' : `${p.eventCount} events`)
-  const last = p.lastEvent
-  if (last) {
-    const where = [last.title, cityOf(last.address), formatDateEU(last.occurredAt)].filter(Boolean)
-    parts.push(`last: ${where.join(', ')}`)
+  if (p.passportNumbers.length) {
+    parts.push(`passport ${p.passportNumbers.join(', ')}`)
+    return parts.join(' · ')
   }
+  parts.push('no passport number')
+  const count = p.eventCount === 1 ? '1 event' : `${p.eventCount} events`
+  const last = p.lastEvent
+  const where = last ? [last.title, cityOf(last.address), formatDateEU(last.occurredAt)].filter(Boolean) : []
+  parts.push(where.length ? `${count}, last: ${where.join(', ')}` : count)
   return parts.join(' · ')
 })
 </script>
@@ -35,7 +39,7 @@ const details = computed(() => {
 <template>
   <span class="person-suggestion">
     <span class="ps-name">{{ person.firstName }} {{ person.lastName }}</span>
-    <span class="ps-details" :title="person.lastEvent?.address ?? undefined">{{ details }}</span>
+    <span class="ps-details" :title="details">{{ details }}</span>
   </span>
 </template>
 

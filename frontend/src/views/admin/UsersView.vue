@@ -5,6 +5,7 @@ import { usersApi } from '@/services/adminApi'
 import { formatApiError } from '@/services/apiError'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTimeEU } from '@/composables/useDateTime'
+import { PASSWORD_MIN_LENGTH } from '@/composables/usePasswordPolicy'
 import { USER_ROLES, type UserDto, type UserRole } from '@/types/api'
 
 /**
@@ -71,8 +72,8 @@ function toggleActive(u: UserDto) {
 
 async function submitReset(u: UserDto) {
   resetMessage.value = null
-  if (resetPassword.value.length < 12) {
-    rowError.value = { id: u.id, message: 'The new password must be at least 12 characters.' }
+  if (resetPassword.value.length < PASSWORD_MIN_LENGTH) {
+    rowError.value = { id: u.id, message: `The new password must be at least ${PASSWORD_MIN_LENGTH} characters.` }
     return
   }
   await run(u.id, () => usersApi.resetPassword(u.id, resetPassword.value))
@@ -90,8 +91,8 @@ async function createUser() {
     formError.value = 'Enter an e-mail and a display name.'
     return
   }
-  if (f.password.length < 12) {
-    formError.value = 'The initial password must be at least 12 characters.'
+  if (f.password.length < PASSWORD_MIN_LENGTH) {
+    formError.value = `The initial password must be at least ${PASSWORD_MIN_LENGTH} characters.`
     return
   }
 
@@ -128,7 +129,7 @@ onMounted(load)
         <input
           v-model="form.password"
           type="password"
-          placeholder="Initial password (12+ characters)"
+          :placeholder="`Initial password (${PASSWORD_MIN_LENGTH}+ characters)`"
           autocomplete="new-password"
           @input="formError = null"
         />
@@ -204,7 +205,7 @@ onMounted(load)
                   <input
                     v-model="resetPassword"
                     type="password"
-                    placeholder="New password (12+ characters)"
+                    :placeholder="`New password (${PASSWORD_MIN_LENGTH}+ characters)`"
                     autocomplete="new-password"
                   />
                   <button class="btn primary small">Set password</button>

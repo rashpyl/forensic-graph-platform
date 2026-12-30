@@ -138,7 +138,7 @@ async function undoDismiss(): Promise<void> {
 
     <div v-if="isLoading && !items.length" class="muted">Looking for related events…</div>
     <div v-else-if="loadError" class="form-error small">{{ loadError }}</div>
-    <div v-else-if="!run" class="muted">The model has not run yet.</div>
+    <div v-else-if="!run" class="muted">The model has not run on this database yet. It runs separately, not on a click; ask the administrator.</div>
     <div v-else-if="!items.length" class="muted">No suggestions.</div>
 
     <ul v-if="items.length" class="list">

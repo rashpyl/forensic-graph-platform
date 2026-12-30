@@ -36,8 +36,10 @@ internal static class SecurityConfigurationExtensions
         services
             .AddIdentityCore<AppUser>(options =>
             {
-                // Length over composition rules, following NIST SP 800-63B.
-                options.Password.RequiredLength = 12;
+                // Length over composition rules; 15 is the minimum of NIST SP 800-63B-4 for a
+                // password that is the only factor. Checked when a password is set, so existing
+                // accounts keep theirs. The frontend repeats it in usePasswordPolicy.ts.
+                options.Password.RequiredLength = 15;
                 options.Password.RequireDigit = false;
                 options.Password.RequireLowercase = false;
                 options.Password.RequireUppercase = false;
