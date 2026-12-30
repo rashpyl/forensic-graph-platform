@@ -1,5 +1,5 @@
 import apiClient from './apiClient'
-import type { GraphDto, GraphPathDto, PredictedEventLinkDto, PredictedLinkDto } from '@/types/api'
+import type { GraphDto, GraphPathDto, GraphForecastsDto, PredictedEventLinkDto, PredictedLinkDto } from '@/types/api'
 
 /**
  * Thin wrapper around the read-only /api/graph surface. Nodes are addressed as
@@ -38,6 +38,12 @@ export const graphApi = {
   /** The best `limit` (1–100) suggested links among the given events (at most 300), from the event-link model. */
   async eventSuggestions(eventIds: string[], limit = 10): Promise<PredictedEventLinkDto[]> {
     const { data } = await apiClient.post<PredictedEventLinkDto[]>('/api/graph/event-suggestions', { eventIds, limit })
+    return data
+  },
+
+  /** Possible next events of the cases these events belong to, most likely first (at most 10). */
+  async forecasts(eventIds: string[]): Promise<GraphForecastsDto> {
+    const { data } = await apiClient.post<GraphForecastsDto>('/api/graph/forecasts', { eventIds })
     return data
   },
 }

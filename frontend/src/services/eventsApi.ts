@@ -2,6 +2,7 @@ import apiClient from './apiClient'
 import type {
   CaseDto,
   CrimeEventDto,
+  EventForecastDto,
   CrimeEventListQuery,
   CrimeEventWriteDto,
   EventRole,
@@ -76,6 +77,12 @@ export const eventsApi = {
   /** The case of the event: every event joined to it by recorded links (at most 500). */
   async case(id: string): Promise<CaseDto> {
     const { data } = await apiClient.get<CaseDto>(`/api/events/${id}/case`)
+    return data
+  },
+
+  /** The forecast of the next event of the event's case. */
+  async forecast(id: string): Promise<EventForecastDto> {
+    const { data } = await apiClient.get<EventForecastDto>(`/api/events/${id}/forecast`)
     return data
   },
 

@@ -16,6 +16,7 @@ import type { EventRole, LocationDto, PersonDto, PersonListItemDto } from '@/typ
 import PersonSuggestion from './PersonSuggestion.vue'
 import RelatedEventSuggestions from './RelatedEventSuggestions.vue'
 import CaseAnalysis from './CaseAnalysis.vue'
+import NextEventForecast from './NextEventForecast.vue'
 
 /**
  * Right-side detail panel. Slides in whenever
@@ -421,6 +422,12 @@ function close() {
       </section>
 
       <CaseAnalysis
+        v-if="selected.links.length"
+        :event-id="selected.id"
+        :refresh-key="selected.links.length"
+      />
+
+      <NextEventForecast
         v-if="selected.links.length"
         :event-id="selected.id"
         :refresh-key="selected.links.length"

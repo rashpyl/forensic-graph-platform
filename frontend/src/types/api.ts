@@ -478,3 +478,65 @@ export interface CaseDto {
   links: number
   truncated: boolean
 }
+
+// ── Forecast of the next event of a case ────────────────────────
+
+/** The batch run; the forecasts look ahead from `asOf` and use nothing that happened later. */
+export interface ForecastRunDto {
+  computedAt: string
+  asOf: string
+  /** IANA zone the hours and weekdays are counted in. */
+  timeZone: string
+  modelVersion: string
+  snapshots: number
+  continued: number
+  nextEvents: number
+}
+
+export interface ForecastPlaceDto {
+  eventId: string
+  locationId?: string | null
+  address?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  visits: number
+  share: number
+}
+
+/** The possible next event of a case: a hypothesis, never a recorded event. */
+export interface CaseForecastDto {
+  /** The case the forecast was made from, oldest first. */
+  caseEventIds: string[]
+  lastEventAt: string
+  probability7: number
+  probability30: number
+  isLikely: boolean
+  types: { type: EventType; probability: number }[]
+  /** 24 shares, or empty. */
+  hours: number[]
+  /** 7 shares, Monday first, or empty. */
+  weekdays: number[]
+  places: ForecastPlaceDto[]
+  radiusKm?: number | null
+  factors: SuggestionFactorDto[]
+  /** The case has other events now than when the forecast was made. */
+  isStale: boolean
+  /** The first event that joined the case after the forecast's moment. */
+  followedBy?: {
+    id: string
+    title: string
+    eventType: EventType
+    occurredAt: string
+    address?: string | null
+  } | null
+}
+
+export interface EventForecastDto {
+  run?: ForecastRunDto | null
+  forecast?: CaseForecastDto | null
+}
+
+export interface GraphForecastsDto {
+  run?: ForecastRunDto | null
+  forecasts: CaseForecastDto[]
+}

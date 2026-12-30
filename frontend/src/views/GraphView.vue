@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
-import GraphCanvas, { type PredictedEdge } from '@/components/GraphCanvas.vue'
+import GraphCanvas, { type FutureEvent, type PredictedEdge } from '@/components/GraphCanvas.vue'
 import GraphNodeCard from '@/components/GraphNodeCard.vue'
 import PersonSuggestion from '@/components/PersonSuggestion.vue'
 import { DEFAULT_PATH_DEPTH, MAX_NODES, NEIGHBORHOOD_LIMIT, PATH_DEPTHS, useGraphStore } from '@/stores/graph'
@@ -19,6 +19,7 @@ import {
 } from '@/composables/useGraphStyle'
 import { graphApi } from '@/services/graphApi'
 import { formatApiError } from '@/services/apiError'
+import { formatDateTimeEU } from '@/composables/useDateTime'
 import { severityColors, severityLabels } from '@/composables/useSeverity'
 import type { GraphEdgeType, GraphNodeType, PersonDto, PersonListItemDto } from '@/types/api'
 
@@ -199,6 +200,51 @@ async function loadPredicted(): Promise<void> {
 
 watch([showPredicted, personIdsKey, eventIdsKey], loadPredicted)
 
+// ── Possible next events ───────────────────────────────────────────────────
+/** On at once when the page is opened from a forecast (`future=1`). */
+const showFuture = ref(route.query.future === '1')
+const futureEvents = ref<FutureEvent[]>([])
+const futureAsOf = ref<string | null>(null)
+const futureError = ref<string | null>(null)
+let futureRequest = 0
+
+/** One forecast per case on screen, joined to the latest event of the case that is on screen. */
+async function loadFuture(): Promise<void> {
+  const current = ++futureRequest
+  futureError.value = null
+  const events = eventIdsKey.value ? eventIdsKey.value.split(',') : []
+  if (!showFuture.value || !events.length) {
+    futureEvents.value = []
+    return
+  }
+  try {
+    const { run, forecasts } = await graphApi.forecasts(events)
+    if (current !== futureRequest) return
+    futureAsOf.value = run?.asOf ?? null
+    const shown = new Set(events)
+    futureEvents.value = run
+      ? forecasts.flatMap((forecast) => {
+          const anchor = [...forecast.caseEventIds].reverse().find((id) => shown.has(id))
+          return anchor
+            ? [{ id: `future:${forecast.caseEventIds[0]}`, anchor: `event:${anchor}`, forecast, run }]
+            : []
+        })
+      : []
+  } catch (err) {
+    if (current !== futureRequest) return
+    futureEvents.value = []
+    futureError.value = formatApiError(err)
+  }
+}
+
+watch([showFuture, eventIdsKey], loadFuture, { immediate: true })
+watch(
+  () => route.query.future,
+  (f) => {
+    if (f === '1') showFuture.value = true
+  },
+)
+
 /** The lines the card lists: those on screen, after the filters. */
 const cardEdges = computed(() =>
   edgeList.value.filter((e) => {
@@ -349,6 +395,14 @@ onBeforeUnmount(() => {
             Predicted links
           </label>
 
+          <label
+            class="check"
+            title="The possible next event of each case on screen, if the model gives it at least 10 % within 30 days (dashed). Hypotheses, not recorded data."
+          >
+            <input v-model="showFuture" type="checkbox" />
+            Possible next events
+          </label>
+
           <span class="spacer" />
           <span class="count">{{ nodeList.length }} nodes · {{ edgeList.length }} edges</span>
           <button class="btn ghost small" :disabled="!nodeList.length" @click="canvas?.fit()">Fit</button>
@@ -371,6 +425,7 @@ onBeforeUnmount(() => {
             :highlighted-node-id="highlightedNodeId"
             :picking="pathSource !== null"
             :predicted-edges="predictedEdges"
+            :future-events="futureEvents"
             @select="onSelect"
             @expand="expand"
           />
@@ -433,6 +488,17 @@ onBeforeUnmount(() => {
               Could not load predicted links: {{ predictedError }}
               <button class="icon-btn" aria-label="Dismiss" @click="predictedError = null">✕</button>
             </div>
+            <div v-if="showFuture && !futureError && !futureEvents.length && !isLoading" class="banner">
+              {{
+                futureAsOf
+                  ? `No next event is likely for the cases on screen (forecast as of ${formatDateTimeEU(futureAsOf)}).`
+                  : 'No forecast has been computed yet.'
+              }}
+            </div>
+            <div v-if="futureError" class="banner error">
+              Could not load the possible next events: {{ futureError }}
+              <button class="icon-btn" aria-label="Dismiss" @click="futureError = null">✕</button>
+            </div>
             <div v-if="exportError" class="banner error">
               {{ exportError }}
               <button class="icon-btn" aria-label="Dismiss" @click="exportError = null">✕</button>
@@ -471,6 +537,9 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="showPredicted" class="legend-row">
               <span class="line dashed" :style="{ borderColor: predictedColor }" /> Predicted link (hypothesis)
+            </div>
+            <div v-if="showFuture" class="legend-row">
+              <span class="shape rect future" :style="{ borderColor: predictedColor }" /> Possible next event (hypothesis)
             </div>
             <div class="legend-row muted"><span class="badge">+N</span> neighbours not shown</div>
             <div class="legend-hint muted">Double-click a node to expand it. Up to {{ MAX_NODES }} nodes.</div>
@@ -722,6 +791,7 @@ select:focus {
 
 .shape { display: inline-block; width: 12px; height: 12px; flex-shrink: 0; }
 .shape.rect { width: 16px; height: 10px; border-radius: 3px; }
+.shape.future { background: none; border: 1.5px dashed; }
 .shape.circle { border-radius: 50%; }
 .shape.diamond { width: 9px; height: 9px; transform: rotate(45deg); margin: 0 2px; }
 .severity-scale { display: inline-flex; gap: 2px; margin-left: 4px; }

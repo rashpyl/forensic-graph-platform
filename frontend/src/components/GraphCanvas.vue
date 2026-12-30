@@ -16,7 +16,12 @@ import { labelForEventRole } from '@/composables/useEventRole'
 import type { GraphPath } from '@/stores/graph'
 import SuggestionExplanation from './SuggestionExplanation.vue'
 import EventSuggestionReasons from './EventSuggestionReasons.vue'
+import ForecastDetails from './ForecastDetails.vue'
+import { labelForEventType } from '@/composables/useEventType'
+import { percent } from '@/composables/useForecast'
 import type {
+  CaseForecastDto,
+  ForecastRunDto,
   GraphEdgeDto,
   GraphEdgeType,
   GraphNodeDto,
@@ -38,11 +43,23 @@ export interface PredictedEdge {
 }
 
 /**
+ * The possible next event of a case, drawn as a dashed, unfilled node joined by a dashed line
+ * to `anchor`, the latest event of the case on screen.
+ */
+export interface FutureEvent {
+  id: string
+  anchor: string
+  forecast: CaseForecastDto
+  run: ForecastRunDto
+}
+
+/**
  * Draws the graph with Cytoscape and the fCoSE layout. The parent owns the data
  * (the graph store); this component only mirrors it: new nodes appear next to a
  * neighbour already on screen and the layout runs again, removed ones disappear,
  * and nothing moves when only labels or badges change. Predicted links are drawn
- * dashed and take no part in the layout, so switching them on moves nothing.
+ * dashed and take no part in the layout, so switching them on moves nothing. The same
+ * holds for possible next events: each is placed in the free space next to its anchor.
  */
 
 cytoscape.use(fcose)
@@ -64,6 +81,8 @@ const props = defineProps<{
   picking: boolean
   /** Suggested associations to draw; empty when the "Predicted links" switch is off. */
   predictedEdges: PredictedEdge[]
+  /** Possible next events to draw; empty when the "Possible next events" switch is off. */
+  futureEvents: FutureEvent[]
 }>()
 
 const emit = defineEmits<{
@@ -152,6 +171,16 @@ function predictedData(e: PredictedEdge): ElementDefinition['data'] {
   return { id: e.id, source: e.source, target: e.target, kind: 'predicted', label: '' }
 }
 
+function futureData(f: FutureEvent): ElementDefinition['data'] {
+  const type = f.forecast.types[0]
+  return {
+    id: f.id,
+    kind: 'future',
+    label: `${type ? labelForEventType(type.type) : 'Next event'}?\n${percent(f.forecast.probability30)} in 30 days`,
+    badge: 'none',
+  }
+}
+
 // ── Style ──────────────────────────────────────────────────────────────────
 const style: StylesheetJson = [
   {
@@ -187,6 +216,21 @@ const style: StylesheetJson = [
       'background-offset-x': 12,
       'background-offset-y': -10,
       'bounds-expansion': 16,
+    },
+  },
+  // Unfilled and dashed: a hypothesis, not a recorded event.
+  {
+    selector: 'node[kind = "future"]',
+    style: {
+      shape: 'round-rectangle',
+      width: 36,
+      height: 24,
+      'background-color': graphBackground,
+      'border-color': predictedColor,
+      'border-width': 2,
+      'border-style': 'dashed',
+      color: '#f9a8d4',
+      'text-wrap': 'wrap',
     },
   },
   { selector: 'node.center', style: { 'border-width': 4 } },
@@ -244,8 +288,10 @@ const style: StylesheetJson = [
 function sync(): void {
   if (!cy) return
   const core = cy
-  const nodeIds = new Set(props.nodes.map((n) => n.id))
+  const future = props.futureEvents.filter((f) => props.nodes.some((n) => n.id === f.anchor))
+  const nodeIds = new Set([...props.nodes, ...future].map((n) => n.id))
   const edgeIds = new Set([...props.edges, ...props.predictedEdges].map((e) => e.id))
+  for (const f of future) edgeIds.add(futureEdgeId(f))
   const added: ElementDefinition[] = []
   let startsEmpty = false
   const spread = Math.sqrt(props.nodes.length) * 80
@@ -273,12 +319,63 @@ function sync(): void {
       }
     }
     core.add(added)
+    for (const f of future) {
+      const existing = core.getElementById(f.id)
+      if (existing.nonempty()) existing.data(futureData(f))
+      else core.add({ group: 'nodes', data: futureData(f) })
+      // The line starts at another event when the case's latest one was collapsed or expanded.
+      core.getElementById(futureEdgeId(f)).remove()
+      core.add({
+        group: 'edges',
+        data: { id: futureEdgeId(f), source: f.anchor, target: f.id, kind: 'predicted', label: '' },
+      })
+    }
     applyClasses()
   })
 
   if (added.some((a) => a.group === 'nodes')) runLayout(startsEmpty)
+  else if (future.length) placeFuture(true)
 
-  if (tooltip.value && !edgeIds.has(tooltip.value.edgeId)) tooltip.value = null
+  if (tooltip.value && !edgeIds.has(tooltip.value.edgeId) && !nodeIds.has(tooltip.value.edgeId)) tooltip.value = null
+}
+
+function futureEdgeId(f: FutureEvent): string {
+  return `edge:${f.id}`
+}
+
+const FUTURE_DISTANCE = 100
+
+/** Puts every possible next event next to its anchor, in the direction with the most free space. */
+function placeFuture(reveal: boolean): void {
+  if (!cy) return
+  const core = cy
+  for (const f of props.futureEvents) {
+    const node = core.getElementById(f.id)
+    const anchor = core.getElementById(f.anchor)
+    if (node.empty() || anchor.empty()) continue
+    const { x, y } = anchor.position()
+    const others: { x: number; y: number }[] = []
+    core.nodes().forEach((n) => {
+      if (n.id() !== f.id) others.push({ ...n.position() })
+    })
+    let best = { x: x + FUTURE_DISTANCE, y }
+    let room = -1
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6
+      const p = { x: x + Math.cos(a) * FUTURE_DISTANCE, y: y + Math.sin(a) * FUTURE_DISTANCE }
+      const nearest = Math.min(...others.map((o) => Math.hypot(o.x - p.x, o.y - p.y)))
+      if (nearest > room + 1) {
+        room = nearest
+        best = p
+      }
+    }
+    node.position(best)
+  }
+  const drawn = core.nodes('[kind = "future"]')
+  if (!reveal || drawn.empty()) return
+  const box = drawn.boundingBox()
+  const view = core.extent()
+  if (box.x1 < view.x1 || box.x2 > view.x2 || box.y1 < view.y1 || box.y2 > view.y2) core.fit(undefined, 40)
 }
 
 /** Next to a neighbour already on screen, so an expansion grows out of the expanded node. */
@@ -312,7 +409,8 @@ function applyClasses(): void {
       n.toggleClass('center', n.id() === props.centerId)
       n.toggleClass('chosen', n.id() === props.selectedId)
       n.toggleClass('highlighted', n.id() === props.highlightedNodeId)
-      n.toggleClass('filtered', !props.visibleNodeTypes.includes(n.data('kind')))
+      const kind = n.data('kind')
+      n.toggleClass('filtered', !props.visibleNodeTypes.includes(kind === 'future' ? 'event' : kind))
       n.toggleClass('on-path', pathNodes.has(n.id()))
       n.toggleClass('off-path', props.path !== null && !pathNodes.has(n.id()))
     })
@@ -342,11 +440,12 @@ function runLayout(randomize: boolean): void {
     nodeRepulsion: 8000,
   }
   // Predicted links must not pull persons together: the picture would suggest more than the data says.
-  layout = cy.elements().not('edge[kind = "predicted"]').layout(options)
+  layout = cy.elements().not('edge[kind = "predicted"], node[kind = "future"]').layout(options)
+  layout.one('layoutstop', () => placeFuture(true))
   layout.run()
 }
 
-watch(() => [props.nodes, props.edges, props.hiddenNeighbours, props.predictedEdges], sync)
+watch(() => [props.nodes, props.edges, props.hiddenNeighbours, props.predictedEdges, props.futureEvents], sync)
 watch(
   () => [
     props.centerId,
@@ -379,6 +478,17 @@ watch(() => props.selectedId, reveal)
 // ── Edge tooltip ───────────────────────────────────────────────────────────
 const tooltip = ref<{ edgeId: string; x: number; y: number } | null>(null)
 
+/** Below and right of the click, or above / left of it near the edges of the canvas. */
+const tooltipPlace = computed(() => {
+  const t = tooltip.value
+  const box = container.value
+  if (!t || !box) return {}
+  return {
+    ...(t.x > box.clientWidth - 370 ? { right: `${box.clientWidth - t.x + 12}px` } : { left: `${t.x + 12}px` }),
+    ...(t.y > box.clientHeight / 2 ? { bottom: `${box.clientHeight - t.y + 12}px` } : { top: `${t.y + 12}px` }),
+  }
+})
+
 const tooltipEdge = computed(() => {
   const id = tooltip.value?.edgeId
   return id ? props.edges.find((e) => e.id === id) ?? null : null
@@ -387,6 +497,11 @@ const tooltipEdge = computed(() => {
 const tooltipPredicted = computed(() => {
   const id = tooltip.value?.edgeId
   return id ? props.predictedEdges.find((e) => e.id === id) ?? null : null
+})
+
+const tooltipFuture = computed(() => {
+  const id = tooltip.value?.edgeId
+  return id ? props.futureEvents.find((f) => f.id === id || futureEdgeId(f) === id) ?? null : null
 })
 
 function nodeName(id: string): string {
@@ -410,10 +525,14 @@ onMounted(() => {
   })
 
   cy.on('tap', 'node', (e) => {
+    if (e.target.data('kind') === 'future') {
+      tooltip.value = { edgeId: e.target.id(), x: e.renderedPosition.x, y: e.renderedPosition.y }
+      return
+    }
     tooltip.value = null
     emit('select', e.target.id())
   })
-  cy.on('dbltap', 'node', (e) => emit('expand', e.target.id()))
+  cy.on('dbltap', 'node[kind != "future"]', (e) => emit('expand', e.target.id()))
   cy.on('tap', 'edge', (e) => {
     tooltip.value = { edgeId: e.target.id(), x: e.renderedPosition.x, y: e.renderedPosition.y }
   })
@@ -470,7 +589,17 @@ defineExpose({ fit, relayout, exportPng })
   <div class="graph-canvas">
     <div ref="container" class="cy" :class="{ picking }" />
     <div
-      v-if="tooltip && tooltipPredicted"
+      v-if="tooltip && tooltipFuture"
+      class="edge-tooltip predicted"
+      :style="tooltipPlace"
+      role="tooltip"
+    >
+      <div class="tooltip-title">Possible next event — hypothesis</div>
+      <ForecastDetails :forecast="tooltipFuture.forecast" :run="tooltipFuture.run" compact />
+      <div class="tooltip-note">Not recorded. The reasons are in the panel of any event of the case, on the Map page.</div>
+    </div>
+    <div
+      v-else-if="tooltip && tooltipPredicted"
       class="edge-tooltip predicted"
       :style="{ left: `${tooltip.x + 12}px`, top: `${tooltip.y + 12}px` }"
       role="tooltip"
