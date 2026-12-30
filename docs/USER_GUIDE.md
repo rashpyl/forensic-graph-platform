@@ -114,7 +114,8 @@ a new place. The event keeps its exact pin either way. See
 
 Clicking any marker opens the event's detail panel with these sections:
 summary, place, persons, linked events, case analysis (when the event has
-links), possibly related events and danger zone.
+links), possible next event (likewise), possibly related events and danger
+zone.
 
 ![Event detail panel.](./images/user-guide/3.png)
 
@@ -225,10 +226,32 @@ joined to this one by recorded links, directly or through other events
 
 Times are in your browser's time zone, like every time in the application.
 The analysis only describes what has been recorded; it does not predict
-the next event. It is most useful after linking: when you link a suggestion
-from §4.7 that joins two cases, the case analysis shows both together.
+the next event (§4.7 does). It is most useful after linking: when you link a suggestion
+from §4.8 that joins two cases, the case analysis shows both together.
 
-### 4.7 Possibly related events
+### 4.7 Possible next event
+Shown when the event has at least one link. A forecast for the case (§4.6),
+learned from how all cases with linked events went on. It is a hypothesis
+to check, not a recorded event, and nothing is stored from it.
+
+- **Another event:** the estimated chance of another event of this case
+  within 30 and within 7 days, counted from the date shown next to it.
+- From 10 % within 30 days up, also **What** (the likely type), **Hours**
+  and **Days** ("no clear pattern" when no hours or days stand out) and
+  **Where**: the places the case has used, the likeliest first, and the
+  distance from them within which most next events of similar cases
+  happened.
+- The reasons, **+** for and **−** against another event.
+- **What followed:** when an event joined the case after the date of the
+  forecast, it is shown so the two can be compared.
+- **Show in the graph** opens the case with the possible next event drawn
+  in (§6).
+
+When links recorded since then give the case other events, a yellow note
+says that the forecast holds for the case as it was. Forecasts are computed
+by a separate job (Developer Guide §3.16), not while you work.
+
+### 4.8 Possibly related events
 Events that may belong to the same case although no person connects them,
 for example a burglary and a speeding offence two minutes later nearby, a
 phone scam and a parking ticket abroad for the courier's car, or several
@@ -258,7 +281,7 @@ many recorded links the model learned. Events created after that have no
 suggestions until the job runs again. Viewers see the suggestions but cannot
 link or dismiss.
 
-### 4.8 Danger zone
+### 4.9 Danger zone
 Deletes the event permanently. Click **Delete event**, then confirm with
 **Delete** in the box that appears (or **Cancel**). Deletion cascades — all person-attachments and links referring to this
 event are removed automatically, but the persons themselves survive.
@@ -454,11 +477,17 @@ bookmark it or send it to a colleague (they need their own account).
 - **Predicted links** draws as pink dashed lines up to 10 suggested
   associations between persons on screen (the same as on the Persons page)
   and up to 10 possibly related events among the events on screen (the same
-  as in the event panel, §4.7), the strongest first. They do not move the
+  as in the event panel, §4.8), the strongest first. They do not move the
   layout. Click a dashed line to see its reasons and score. Confirm or
   dismiss a person suggestion on the Persons page, an event suggestion in
   the event's panel on the Map page. The lines are updated when nodes are
   added to or removed from the graph.
+- **Possible next events** draws the forecast of §4.7 for every case on screen
+  that the model gives at least 10 % within 30 days (at most 10): a dashed,
+  empty box with the likely type and the chance, joined by a dashed line to
+  the latest event of the case on screen. Click it for the hours, places and
+  what followed. It is a hypothesis: it cannot be expanded, and it takes no
+  part in paths or the layout.
 - **Fit** shows the whole graph, **Re-layout** arranges it again,
   **Export PNG** saves the whole graph as a picture.
 - `Esc` closes the card (and clears the lit connection) or cancels picking

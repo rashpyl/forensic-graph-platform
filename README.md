@@ -26,7 +26,7 @@ docker compose up --build
 ```
 
 The first start builds the images and takes a few minutes. When the log shows the
-`ml` job's `Run 1: … suggestions stored`, open **https://localhost:8443** and sign in
+`ml` job's `Forecast run 1: …`, open **https://localhost:8443** and sign in
 with `FG_ADMIN_EMAIL` / `FG_ADMIN_PASSWORD` from `.env`. The certificate is self-signed
 for `localhost`, so the browser asks once to accept it. More users (Analyst, Viewer) are
 created on the **Users** page.
@@ -39,13 +39,13 @@ What runs:
 | `migrate` | applies the database migrations (EF Core migration bundle), then exits |
 | `api` | the ASP.NET Core API in Production mode; creates the first administrator |
 | `seed` | writes the demo dataset (10 000 events, seed 42, with event chains) into an empty database, then exits; does nothing when data is there |
-| `ml` | trains the event-link model and stores the suggestions, then exits; runs on every start |
+| `ml` | trains the event-link and forecast models and stores suggestions and forecasts, then exits; runs on every start |
 | `web` | nginx: HTTPS, the built Vue app, `/api` forwarded to the API |
 
 Useful commands:
 
 ```bash
-docker compose run --rm ml       # recompute event suggestions after new links
+docker compose run --rm ml       # recompute suggestions and forecasts after new links
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete all data, certificates and keys
 ```

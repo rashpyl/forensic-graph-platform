@@ -1,5 +1,6 @@
 # The ML module as a one-shot job: trains the event-link model on the recorded links of
-# the database and stores the suggestions the application shows (fgml.events.suggest).
+# the database and the forecast model on its cases, and stores the suggestions and forecasts
+# the application shows (fgml.run_all).
 # Build context: the ml/ folder.
 
 FROM python:3.12-slim
@@ -10,4 +11,4 @@ RUN pip install --no-cache-dir -r requirements.lock \
 COPY fgml ./fgml
 ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
 USER fgml
-ENTRYPOINT ["python", "-m", "fgml.events.suggest"]
+ENTRYPOINT ["python", "-m", "fgml.run_all"]

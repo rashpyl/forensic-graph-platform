@@ -544,6 +544,41 @@ and `AnalysisApiTests` (counts in a period only this class uses, 400 and
 
 ---
 
+### 3.16 Possible next event (forecast)
+How a case may go on: the chance of another event and its likely type,
+hours, weekdays and places. A batch job in Python learns from the history of
+all cases; the application only reads the result, as in §3.14.
+
+- **Batch job.** `python -m fgml.forecast.job --database <db> [--as-of
+  <date>]`; `python -m fgml.run_all` runs §3.14 and this one. The model is
+  described in `ml/README.md`, Forecast. `--as-of` is the moment the
+  forecast looks ahead from (default: the latest event in the database);
+  nothing later is used, so an earlier date replays the past. In one
+  transaction the job adds a row to `forecast_runs` and replaces
+  `case_forecasts`. It writes nowhere else. With fewer than 20 past next
+  events it stores nothing.
+- **Tables** (migration `CaseForecasts`): `forecast_runs` (time, `as_of`, time
+  zone of the hours, model version, training sizes, coefficients) and
+  `case_forecasts` (one row per case: `event_ids uuid[]` with a GIN index, last
+  event, `probability7`, `probability30`, `details` as `jsonb`). An array has
+  no foreign key, so events may be deleted or linked after the run.
+- **Reading** (`Application/Forecasts/ForecastService`). The case is found
+  through recorded links with a recursive CTE. A forecast is `isStale` when
+  the case's events up to `as_of` are no longer those it was made from.
+  `followedBy` is the first event of the case after `as_of`.
+- **Endpoints** (all roles): `GET /api/events/{id}/forecast` (`run` null: the
+  job has not run; `forecast` null: the event had no linked events then) and
+  `POST /api/graph/forecasts` with `{ eventIds }` (at most 300), the forecasts
+  of their cases from 0.1 within 30 days, at most 10.
+- **Response times** on `fg_ev_10k`: `GET …/forecast` median 6.8 ms (p95
+  10.3 ms, 100 linked events); the graph request with 300 events 17 ms.
+- **In the graph** a forecast is a `FutureEvent` of `GraphCanvas`: a dashed,
+  unfilled node placed in the free space next to the latest event of the case
+  on screen. It is left out of the layout, of paths and of expansion.
+
+Tests: `ml/tests/test_forecast.py` (among them: changing or removing what
+happened after `as_of` does not change a forecast) and `ForecastApiTests`.
+
 ## 4. Frontend architecture
 
 Vue 3 + `<script setup>` TypeScript, Pinia for state, Vue Router for
@@ -897,6 +932,10 @@ python3 -m http.server 8000
 - **Statistics load the whole network per request.** About 135 ms at 10 000
   events; at much larger sizes the network figures would need caching or a
   batch computation like §3.14.
+- **Forecasts know only recorded links.** Where part of a case is not
+  linked, the chance of another event is underestimated, and a case of one
+  event has no forecast. They were checked on generated data only
+  (`ml/README.md`, Forecast).
 - **Event suggestions are batch results.** They are as fresh as the last run
   of `fgml.events.suggest`, which is started by hand; the shown estimate is
   not a calibrated probability, and the descriptions are compared in English
@@ -914,7 +953,7 @@ python3 -m http.server 8000
 
 `docker-compose.yml` at the root starts the whole application (README, "Run everything
 with Docker"). The images: `backend/Dockerfile` (targets `api` and `generator`),
-`frontend/Dockerfile` (nginx with the built app), `ml/Dockerfile` (the batch job).
+`frontend/Dockerfile` (nginx with the built app), `ml/Dockerfile` (the batch jobs, `fgml.run_all`).
 
 **Start order.** `postgres` (healthy) → `migrate` (exits 0) → `api` (healthy:
 `GET /healthz` from inside the container) → `seed` (exits 0) → `ml`; `web` starts when

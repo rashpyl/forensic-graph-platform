@@ -114,7 +114,8 @@ services:
     environment:
       FG_ML_DSN: "host=postgres port=5432 user=${POSTGRES_USER:-forensic} password=${POSTGRES_PASSWORD:-forensic}"
     # Recompute later (after new links): docker compose run --rm ml
-    command: ["--database", "${POSTGRES_DB:-forensic_graph}"]
+    # FG_FORECAST_AS_OF: the day the forecasts look ahead from; empty: the latest event.
+    command: ["--database", "${POSTGRES_DB:-forensic_graph}", "--as-of", "${FG_FORECAST_AS_OF:-}"]
     restart: "no"
 
   web:
