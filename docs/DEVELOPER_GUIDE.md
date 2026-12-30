@@ -197,7 +197,7 @@ hostnames and get confusing preflight failures. Credentials are allowed
 
 ### 3.6 Security
 - **Sign-in:** ASP.NET Core Identity; passwords stored as salted PBKDF2
-  hashes, minimum 12 characters. Lockout for 15 minutes after 5 failed
+  hashes, minimum 15 characters (checked when a password is set). Lockout for 15 minutes after 5 failed
   attempts, plus at most 5 login attempts per minute per IP. An unknown
   e-mail, a wrong password and a locked account return the same error.
   Identity skips the password check for unknown and locked accounts, so
@@ -626,10 +626,11 @@ its new `version`. Inline association editing follows the same pattern.
 The UI never uses `window.confirm`: destructive actions show an inline
 confirmation with **Delete**/**Remove** and **Cancel**.
 
-### 4.4 Map type filter
-`MapView` filters the already loaded events on the client; the API filter
-(`types` in `CrimeEventListQuery`) is available but not used by the map.
-The selection is stored in `localStorage` under `fg.map.eventTypes`
+### 4.4 Map filters: type and period
+`MapView` filters the already loaded events on the client; the API filters
+(`types`, `from`, `to`) are available but not used by the map. The period is given
+in local days, both included, and kept in the UI store until a reload or sign-out.
+The selected types are stored in `localStorage` under `fg.map.eventTypes`
 (inside `try/catch`, so private mode still works); an empty selection
 means all types.
 
@@ -920,9 +921,9 @@ python3 -m http.server 8000
 - **Persons page shows the first 200 persons.** Its search box filters
   only those; the autocompletes in the event panel, the associations and
   the graph search the whole database on the server.
-- **Map without a time filter.** `map-points` accepts `from` and `to`, but
-  the map always shows all events (at most 50 000 markers, with a warning
-  above that).
+- **Map size.** The map loads all events once (at most 50 000 markers, with a warning
+  above that) and filters them by type and period in the browser; the `from` and `to`
+  of `map-points` are not used by it.
 - **Graph size.** A graph opens with at most 150 nodes and holds at most
   300 on screen; the path search looks up to 4 steps.
 - **Suggestions see only offender roles and recorded associations.** A

@@ -63,6 +63,13 @@ Three navbar actions are always available:
   sign out. An event opened from another page takes priority over the
   remembered view.
 
+### Filtering the map by period
+
+**From** and **To** in the top right corner show only events of these days (both
+included, in your local time). Either can be left empty. **All time** removes the
+limit. The numbers next to the event types follow the period. The period stays when
+you visit another page and is cleared when you reload the app or sign out.
+
 ### Filtering the map by type
 
 The **Event type** box in the top right corner lists all ten event types,
@@ -173,9 +180,9 @@ The list of persons already attached to this event, each with their role.
 **Add a person**
 1. Type at least two letters of a name into the *Add person* box.
    Suggestions appear after. Under each name you see what tells namesakes
-   apart: citizenship, the number of events and the latest one, e.g.
-   *CZ · 4 events · last: Apartment burglary, Brno, 12.10.2026* (hover it
-   for the full address). Every person search looks like this — under
+   apart: citizenship and passport number, e.g. *CZ · passport CZ8882910*
+   (partly hidden for a Viewer). For a person without a passport number:
+   the number of events and the latest one. Every person search looks like this — under
    *Add association*, on the graph start page and in *Find path to…*.
 2. Click a suggestion.
 3. Pick a role from the dropdown: *victim / suspect / witness /

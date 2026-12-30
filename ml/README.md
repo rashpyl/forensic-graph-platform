@@ -6,8 +6,11 @@ candidates ("Possible associations"). For a pair of **events** that share no per
 how likely is it that they belong together ("Possibly related events", see
 [Event links](#event-links)). The system suggests, the analyst decides.
 
-This folder holds the experiments (chapter 7 of the thesis) and the `fgml` package
-that the application's batch job will reuse later.
+For a **case** of linked events, will there be another event, and what, when and where
+("Possible next event", see [Forecast](#forecast-of-the-next-event)).
+
+This folder holds the experiments (chapter 7 of the thesis) and the `fgml` package. The
+application's batch jobs (`fgml.run_all`) use the same package.
 
 ## Problem statement
 
@@ -221,7 +224,8 @@ What this shows, and what not:
 - *Hours* are predictable for stalking, where the offender has a rhythm. The gain over simply
   counting the case's own hours is small and within the intervals. For the other cases the
   hours are close to chance (3 of 24 is 0.125).
-- *Weekdays* are close to chance (2 of 7 is 0.286): the generator gives cases no weekday habit.
+- *Weekdays* are only a little above chance (2 of 7 is 0.286), and that comes from the crew
+  series (0.435); for stalking they are at chance.
 - *Places:* the learned ranking is no better than taking the most visited place.
 - *Type* is nearly always the type of the last event (0.993 against 0.991 for that rule).
 - **Probabilities:** with half of the chain links recorded they are too low (estimated 30 %,

@@ -1,19 +1,36 @@
 # Forensic Graph Platform
 
-Graph-based analytical platform for visualizing and analyzing forensic investigation data —
-entities (events, persons, locations), their relationships, and network-level statistics.
+A web application for police analysts: it records events, persons and places, shows how they
+are connected on a map and in a graph, and suggests connections that have not been recorded.
+
+Bachelor thesis *Graph-Based Analytical System for Supporting Police Investigations*, Faculty of
+Mathematics and Physics, Charles University. All data in the repository is synthetic.
 
 ## Stack
-- Frontend: Vue 3, Pinia, Vue Router
-- Backend: ASP.NET Core Web API
-- Database: PostgreSQL
+- Frontend: Vue 3, TypeScript, Pinia, Leaflet (map), Cytoscape.js (graph)
+- Backend: ASP.NET Core 9 Web API, Entity Framework Core 9
+- Database: PostgreSQL 16
+- Machine learning: Python 3.12, scikit-learn (batch jobs)
 
 ## Scope
-This repository currently covers the **annual project** scope:
-- Entity management (CRUD)
-- Graph visualization of local event relationships
-- Map visualization with filtering
-- Basic statistical module
+- **Records:** events, persons and places; roles of persons in events, links between events,
+  associations between persons.
+- **Map:** clustered events, filter by period and type, all events at one place.
+- **Graph:** neighbourhood of an event, person or place, expansion, shortest path, PNG export.
+- **Statistics:** counts by type and severity, monthly trend, hotspots, most connected persons,
+  connected components; hours, weekdays and places of one case of linked events.
+- **Predictions**, always shown as hypotheses with their reasons:
+  - possible associations between persons (Adamic–Adar),
+  - possibly related events that share no person (a trained model),
+  - the possible next event of a case: how likely, what, when and where (a trained model).
+- **Several users:** sign-in, three roles (Viewer, Analyst, Admin), masked sensitive fields,
+  audit log, protection against overwriting each other's changes.
+- **Evaluation:** a generator of synthetic data with known answers, experiments on it and on
+  the public CAVIAR network, a benchmark of the graph queries.
+
+Not covered: access restricted to single cases, structured vehicles and items (they are only
+in the descriptions), descriptions in other languages than English for the predictions, and a
+check of the event predictions on real police data. See Developer Guide §9.
 
 ## Run everything with Docker
 
@@ -28,8 +45,23 @@ docker compose -f docker-compose.demo.yml up --build
 The first start builds the images and takes a few minutes. When the log shows the
 `ml` job's `Forecast run 1: …`, open **https://localhost:8443** and sign in
 with `FG_ADMIN_EMAIL` / `FG_ADMIN_PASSWORD` from `.env`. The certificate is self-signed
-for `localhost`, so the browser asks once to accept it. More users (Analyst, Viewer) are
+for `localhost`, so the browser warns *Your connection is not private*: choose **Advanced →
+Proceed to localhost**, or trust the certificate on macOS (see below). More users (Analyst, Viewer) are
 created on the **Users** page.
+
+To trust the certificate on macOS, run once while the stack is up, then restart the browser:
+
+```bash
+docker compose -f docker-compose.demo.yml cp web:/etc/nginx/certs/cert.pem /tmp/fg-cert.pem
+security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/fg-cert.pem
+```
+
+To train the models again after recording new links (the results appear when an event is
+reopened):
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm ml
+```
 
 The demo is a Compose project of its own (`forensic-graph-demo`). It has its own database
 and never touches the development database of `docker-compose.yml`.
@@ -133,7 +165,7 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
 - Sign in. Analyst or Admin to change data, Viewer to see the read-only experience.
 - Map opens at `/`. Zoom / pan to see clustered severity-coloured markers.
 - **+ New Event** → click a spot on the map → fill the dialog.
-- **Event type** chips in the top right filter the map by type.
+- **From / To** and the **Event type** chips in the top right filter the map by period and type.
 - Click any marker to open the detail panel (edit, see other events at the same place, assign
   persons, link related events, delete).
 - **Persons** in the navbar opens the searchable person catalogue; click a name to see and edit
@@ -141,6 +173,11 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
 - **Graph** in the navbar, or **Show in graph** on an event, place or person, shows the
   connections between events, persons and places; double-click a node to expand it,
   **Find path to…** highlights the shortest connection between two nodes.
+- In an event with links: **Case analysis** and **Possible next event**; in any event:
+  **Possibly related events**. In the graph: the **Predicted links** and **Possible next
+  events** switches. The predictions need the ML job (`ml/README.md`) and enough recorded
+  links; the Docker demo has both.
+- **Statistics** in the navbar shows counts, trends, hotspots and the most connected persons.
 - **New Person** opens the create-person dialog from anywhere.
 - **About** shows a short summary of the project.
 - As Admin: **Users** manages accounts and roles, **Audit log** shows who changed what and when.
@@ -151,14 +188,15 @@ session cookie stays first-party. Sign in with one of the demo accounts above.
   security model (section 3.6).
 - [`backend/tools/ForensicGraph.DataGenerator/README.md`](backend/tools/ForensicGraph.DataGenerator/README.md)
   — synthetic data for benchmarks and link-prediction experiments.
+- [`ml/README.md`](ml/README.md) — machine learning: models, experiments, results, batch jobs.
 - [`docs/benchmarks/README.md`](docs/benchmarks/README.md) — graph query benchmark: method,
   commands and results.
 
 ### Tests
 
 ```bash
-cd backend
-dotnet test
+cd backend/src
+dotnet test ForensicGraph.sln
 ```
 
 The security integration tests (sign-in, roles, CSRF, masking, edit conflicts, audit log) start
@@ -167,7 +205,8 @@ the real API against a temporary PostgreSQL database. They are skipped unless
 docker-compose container:
 
 ```bash
-FG_TEST_POSTGRES="Host=localhost;Port=5433;Username=forensic;Password=forensic" dotnet test
+FG_TEST_POSTGRES="Host=localhost;Port=5433;Username=forensic;Password=forensic" \
+  dotnet test ForensicGraph.sln
 ```
 
 Each run creates its own `fg_test_…` database and drops it afterwards.
