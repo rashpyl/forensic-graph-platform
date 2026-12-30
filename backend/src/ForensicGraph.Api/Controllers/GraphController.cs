@@ -1,5 +1,6 @@
 using ForensicGraph.Application.Graph;
 using ForensicGraph.Application.EventSuggestions;
+using ForensicGraph.Application.Forecasts;
 using ForensicGraph.Application.Suggestions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -18,12 +19,15 @@ public sealed class GraphController : ControllerBase
     private readonly GraphService _service;
     private readonly LinkSuggestionService _suggestions;
     private readonly EventSuggestionService _eventSuggestions;
+    private readonly ForecastService _forecasts;
 
-    public GraphController(GraphService service, LinkSuggestionService suggestions, EventSuggestionService eventSuggestions)
+    public GraphController(
+        GraphService service, LinkSuggestionService suggestions, EventSuggestionService eventSuggestions, ForecastService forecasts)
     {
         _service = service;
         _suggestions = suggestions;
         _eventSuggestions = eventSuggestions;
+        _forecasts = forecasts;
     }
 
     /// <summary>
@@ -90,6 +94,24 @@ public sealed class GraphController : ControllerBase
             body.Limit ?? EventSuggestionService.DefaultGraphLimit,
             cancellationToken);
     }
+
+    /// <summary>
+    /// Possible next events of the cases the given events belong to (the events shown in the
+    /// graph): those at least 10 % likely within 30 days, most likely first, at most 10.
+    /// </summary>
+    [HttpPost("forecasts", Name = "GetGraphForecasts")]
+    [ProducesResponseType(typeof(GraphForecastsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<GraphForecastsDto> Forecasts([FromBody] GraphForecastsRequest body, CancellationToken cancellationToken)
+    {
+        return _forecasts.ForGraphAsync(body.EventIds ?? Array.Empty<Guid>(), cancellationToken);
+    }
+}
+
+/// <summary>Body of <c>POST /api/graph/forecasts</c>.</summary>
+public sealed record GraphForecastsRequest
+{
+    public IReadOnlyList<Guid>? EventIds { get; init; }
 }
 
 /// <summary>Body of <c>POST /api/graph/event-suggestions</c>.</summary>

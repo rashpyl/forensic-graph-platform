@@ -1,5 +1,6 @@
 using ForensicGraph.Application.Analysis;
 using ForensicGraph.Application.Common;
+using ForensicGraph.Application.Forecasts;
 using ForensicGraph.Application.CrimeEvents;
 using ForensicGraph.Application.EventSuggestions;
 using ForensicGraph.Application.Suggestions;
@@ -27,12 +28,14 @@ public sealed class CrimeEventsController : ControllerBase
     private readonly CrimeEventService _service;
     private readonly EventSuggestionService _suggestions;
     private readonly AnalysisService _analysis;
+    private readonly ForecastService _forecasts;
 
-    public CrimeEventsController(CrimeEventService service, EventSuggestionService suggestions, AnalysisService analysis)
+    public CrimeEventsController(CrimeEventService service, EventSuggestionService suggestions, AnalysisService analysis, ForecastService forecasts)
     {
         _service = service;
         _suggestions = suggestions;
         _analysis = analysis;
+        _forecasts = forecasts;
     }
 
     /// <summary>Returns a paged list of crime events filtered by date range, severity and event type.</summary>
@@ -181,6 +184,20 @@ public sealed class CrimeEventsController : ControllerBase
     public Task<CaseDto> GetCase(Guid id, CancellationToken cancellationToken)
     {
         return _analysis.GetCaseAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// The forecast of the next event of this event's case: the probability of another event
+    /// within 7 and 30 days, and its likely type, hours, weekdays and places, from the ML batch
+    /// job. <c>forecast</c> is null when the event had no linked events at the time of the run,
+    /// <c>run</c> when the job has not run. A hypothesis, never a recorded event.
+    /// </summary>
+    [HttpGet("{id:guid}/forecast", Name = "GetEventForecast")]
+    [ProducesResponseType(typeof(EventForecastDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<EventForecastDto> GetForecast(Guid id, CancellationToken cancellationToken)
+    {
+        return _forecasts.ForEventAsync(id, cancellationToken);
     }
 
     /// <summary>

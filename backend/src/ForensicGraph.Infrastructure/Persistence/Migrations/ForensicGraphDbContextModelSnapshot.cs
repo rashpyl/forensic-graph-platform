@@ -23,6 +23,56 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.CaseForecast", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.PrimitiveCollection<Guid[]>("EventIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("event_ids");
+
+                    b.Property<DateTime>("LastEventAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_event_at");
+
+                    b.Property<double>("Probability30")
+                        .HasColumnType("double precision")
+                        .HasColumnName("probability30");
+
+                    b.Property<double>("Probability7")
+                        .HasColumnType("double precision")
+                        .HasColumnName("probability7");
+
+                    b.Property<int>("RunId")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventIds")
+                        .HasDatabaseName("ix_case_forecasts_event_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("EventIds"), "gin");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("case_forecasts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_case_forecasts_probabilities", "probability7 >= 0 AND probability7 <= 1 AND probability30 >= 0 AND probability30 <= 1");
+                        });
+                });
+
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.CrimeEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -271,6 +321,64 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_event_persons_person_id");
 
                     b.ToTable("event_persons", (string)null);
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.ForecastRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AsOf")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("as_of");
+
+                    b.Property<int>("Cases")
+                        .HasColumnType("integer")
+                        .HasColumnName("cases");
+
+                    b.Property<string>("Coefficients")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("coefficients");
+
+                    b.Property<DateTime>("ComputedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("computed_at");
+
+                    b.Property<int>("Continued")
+                        .HasColumnType("integer")
+                        .HasColumnName("continued");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("model_version");
+
+                    b.Property<int>("Snapshots")
+                        .HasColumnType("integer")
+                        .HasColumnName("snapshots");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("time_zone");
+
+                    b.Property<int>("Transitions")
+                        .HasColumnType("integer")
+                        .HasColumnName("transitions");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComputedAt")
+                        .HasDatabaseName("ix_forecast_runs_computed_at");
+
+                    b.ToTable("forecast_runs", (string)null);
                 });
 
             modelBuilder.Entity("ForensicGraph.Domain.Locations.Location", b =>
@@ -709,6 +817,15 @@ namespace ForensicGraph.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("user_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.CaseForecast", b =>
+                {
+                    b.HasOne("ForensicGraph.Domain.CrimeEvents.ForecastRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ForensicGraph.Domain.CrimeEvents.CrimeEvent", b =>

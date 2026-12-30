@@ -43,7 +43,7 @@ public static class DatasetWriter
         {
             await db.Database.ExecuteSqlRawAsync(
                 "TRUNCATE event_persons, event_links, person_associations, dismissed_suggestions, event_link_suggestions, "
-                + "event_link_model_runs, dismissed_event_suggestions, crime_events, locations, persons",
+                + "event_link_model_runs, dismissed_event_suggestions, case_forecasts, forecast_runs, crime_events, locations, persons",
                 cancellationToken);
         }
 
