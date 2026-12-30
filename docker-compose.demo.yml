@@ -1,0 +1,143 @@
+# The whole application with demo data, with one command:
+#
+#   cp .env.example .env      # once; change FG_ADMIN_PASSWORD there
+#   docker compose -f docker-compose.demo.yml up --build
+#
+# then open https://localhost:8443 (self-signed certificate) and sign in as the admin.
+#
+# A separate Compose project (forensic-graph-demo) with its own database and volumes: it
+# shares nothing with the development database of docker-compose.yml, and both can run.
+#
+# Order: postgres -> migrate (EF Core migration bundle) -> api (creates the admin) ->
+# seed (fills an empty database with the synthetic demo data, once) -> ml (trains the
+# event-link and forecast models and stores the results, on every start) ; web (nginx:
+# HTTPS, the app, /api -> api).
+
+name: forensic-graph-demo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-forensic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forensic}
+      POSTGRES_DB: forensic_graph
+    # Not published: development uses the database of docker-compose.yml.
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-forensic} -d forensic_graph"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # The API applies no migrations outside Development (it refuses to start with pending
+  # ones); this one-shot step does, with the migration bundle from the API image.
+  migrate:
+    build:
+      context: ./backend
+      target: api
+    image: forensic-graph-api
+    entrypoint: ["./efbundle"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=forensic_graph;Username=${POSTGRES_USER:-forensic};Password=${POSTGRES_PASSWORD:-forensic}"
+    restart: "no"
+
+  api:
+    # Same image as migrate (the second build is taken from the cache).
+    build:
+      context: ./backend
+      target: api
+    image: forensic-graph-api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=forensic_graph;Username=${POSTGRES_USER:-forensic};Password=${POSTGRES_PASSWORD:-forensic}"
+      # The first administrator, created only while the database has no users.
+      Bootstrap__AdminEmail: ${FG_ADMIN_EMAIL:-admin@forensic.local}
+      Bootstrap__AdminPassword: ${FG_ADMIN_PASSWORD:?copy .env.example to .env first}
+      # Forwarded headers are trusted only from this network: nginx is the only way in.
+      ReverseProxy__KnownNetworks: ${FG_DEMO_SUBNET:-172.31.251.0/24}
+    volumes:
+      - api-keys:/keys
+    # Not published: the API is reached only through nginx.
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  seed:
+    build:
+      context: ./backend
+      target: generator
+    image: forensic-graph-generator
+    depends_on:
+      api:
+        condition: service_healthy
+    # Demo data: the dataset of the thesis experiments (10 000 events, seed 42, with
+    # event chains). --if-empty: written only into an empty database, so restarts and
+    # data entered by hand are kept. To start again: down -v.
+    command:
+      - --connection
+      - "Host=postgres;Port=5432;Database=forensic_graph;Username=${POSTGRES_USER:-forensic};Password=${POSTGRES_PASSWORD:-forensic}"
+      - --events
+      - "${FG_DEMO_EVENTS:-10000}"
+      - --seed
+      - "42"
+      - --event-chains
+      - --if-empty
+      - --truth
+      - /tmp/ground_truth.json
+    restart: "no"
+
+  ml:
+    build:
+      context: ./ml
+    image: forensic-graph-ml
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      FG_ML_DSN: "host=postgres port=5432 user=${POSTGRES_USER:-forensic} password=${POSTGRES_PASSWORD:-forensic}"
+    # Recompute later (after new links): docker compose -f docker-compose.demo.yml run --rm ml
+    # FG_FORECAST_AS_OF: the day the forecasts look ahead from. Not set: a day that replays the
+    # past of the demo data; set but empty: the latest event.
+    command: ["--database", "forensic_graph", "--as-of", "${FG_FORECAST_AS_OF-2026-02-27}"]
+    restart: "no"
+
+  web:
+    build:
+      context: ./frontend
+    image: forensic-graph-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FG_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - web-certs:/etc/nginx/certs
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${FG_DEMO_SUBNET:-172.31.251.0/24}
+
+# Named forensic-graph-demo_...; "down -v" deletes these and never the development database.
+volumes:
+  postgres-data:
+  api-keys:
+  web-certs:

@@ -22,7 +22,7 @@ or Docker Engine with Compose v2):
 
 ```bash
 cp .env.example .env          # once; change FG_ADMIN_PASSWORD in .env
-docker compose up --build
+docker compose -f docker-compose.demo.yml up --build
 ```
 
 The first start builds the images and takes a few minutes. When the log shows the
@@ -31,11 +31,14 @@ with `FG_ADMIN_EMAIL` / `FG_ADMIN_PASSWORD` from `.env`. The certificate is self
 for `localhost`, so the browser asks once to accept it. More users (Analyst, Viewer) are
 created on the **Users** page.
 
+The demo is a Compose project of its own (`forensic-graph-demo`). It has its own database
+and never touches the development database of `docker-compose.yml`.
+
 What runs:
 
 | Service | What it does |
 |---|---|
-| `postgres` | the database (volume `forensic-graph-postgres-data`) |
+| `postgres` | the demo database (volume `forensic-graph-demo_postgres-data`), not published |
 | `migrate` | applies the database migrations (EF Core migration bundle), then exits |
 | `api` | the ASP.NET Core API in Production mode; creates the first administrator |
 | `seed` | writes the demo dataset (10 000 events, seed 42, with event chains) into an empty database, then exits; does nothing when data is there |
@@ -45,9 +48,9 @@ What runs:
 Useful commands:
 
 ```bash
-docker compose run --rm ml       # recompute suggestions and forecasts after new links
-docker compose down              # stop (data is kept)
-docker compose down -v           # stop and delete all data, certificates and keys
+docker compose -f docker-compose.demo.yml run --rm ml   # recompute suggestions and forecasts
+docker compose -f docker-compose.demo.yml down          # stop (data is kept)
+docker compose -f docker-compose.demo.yml down -v       # stop and delete the demo data, certificate and keys
 ```
 
 Details (security settings, volumes): Developer Guide §10.

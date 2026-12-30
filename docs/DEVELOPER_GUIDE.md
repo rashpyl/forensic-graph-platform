@@ -35,7 +35,8 @@ forensic-graph-platform/
 │       ├── types/                        TypeScript mirrors of backend DTOs
 │       └── router/                       Vue Router configuration
 ├── docs/                                  This directory
-├── docker-compose.yml                     Local PostgreSQL container
+├── docker-compose.yml                     PostgreSQL for development
+├── docker-compose.demo.yml                The whole application with demo data (§10)
 └── README.md
 ```
 
@@ -951,8 +952,11 @@ python3 -m http.server 8000
 
 ## 10. Deployment with Docker
 
-`docker-compose.yml` at the root starts the whole application (README, "Run everything
-with Docker"). The images: `backend/Dockerfile` (targets `api` and `generator`),
+`docker-compose.demo.yml` at the root starts the whole application (README, "Run
+everything with Docker"). It is a Compose project of its own, `forensic-graph-demo`, with
+its own database: the administrator from `.env` and the demo data are created only in an
+empty database, so sharing the development database would leave out both. `docker compose
+-f docker-compose.demo.yml down -v` therefore deletes demo volumes only. The images: `backend/Dockerfile` (targets `api` and `generator`),
 `frontend/Dockerfile` (nginx with the built app), `ml/Dockerfile` (the batch jobs, `fgml.run_all`).
 
 **Start order.** `postgres` (healthy) → `migrate` (exits 0) → `api` (healthy:
@@ -970,15 +974,15 @@ the API is healthy. A failed one-shot step stops the ones after it.
 - **TLS** ends at nginx (`frontend/nginx/default.conf`): HTTPS on port 8443, TLS 1.2
   and 1.3, plain HTTP on that port redirected. On the first start
   `10-self-signed-cert.sh` creates a self-signed certificate for `localhost` in the
-  volume `forensic-graph-web-certs`; a trusted certificate can be put there instead
+  volume `web-certs`; a trusted certificate can be put there instead
   (`cert.pem`, `key.pem`).
-- **The API is not published.** Only nginx is reachable from the host (the database port
-  stays published for development). The API runs in Production mode: Secure cookies,
+- **The API is not published.** Only nginx is reachable from the host (the demo database
+  is not published either). The API runs in Production mode: Secure cookies,
   HSTS and HTTPS redirection (localhost is excluded from HSTS by ASP.NET Core), no
   Swagger, no stack traces, no demo accounts.
 - **Forwarded headers.** nginx sets `X-Forwarded-For` to the client address (it does not
   append) and `X-Forwarded-Proto`; the API trusts them only from the compose network
-  (`ReverseProxy:KnownNetworks`, the subnet fixed in compose, `FG_DOCKER_SUBNET`). The
+  (`ReverseProxy:KnownNetworks`, the subnet fixed in compose, `FG_DEMO_SUBNET`). The
   login rate limit therefore counts per real client, and a client cannot reset it by
   sending its own `X-Forwarded-For`.
 - **Security headers of the app** (`frontend/nginx/security-headers.inc`): a CSP that
@@ -989,7 +993,7 @@ the API is healthy. A failed one-shot step stops the ones after it.
   Vite dev server. The API keeps its own stricter headers on `/api`.
 - **Non-root.** The API, generator and ML containers run as unprivileged users.
 - **Keys** of the session and antiforgery cookies are kept in the volume
-  `forensic-graph-api-keys` (`DataProtection:KeysPath`), so a restart does not sign users
+  `api-keys` (`DataProtection:KeysPath`), so a restart does not sign users
   out. They are stored unencrypted in that volume (the API logs a warning about it); a
   real deployment would protect them with a certificate or a key vault.
 
