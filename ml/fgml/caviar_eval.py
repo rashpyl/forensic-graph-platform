@@ -24,6 +24,10 @@ re-ranked. Co-occurrence does not exist here.
 Actor ids are prefixed with the window (``t3:12``): an actor of two windows counts as
 two persons, so the windows can be evaluated together (one pooled row) like the seeds of
 the synthetic data.
+
+:func:`hidden` is the second task on the same data, hidden contacts: a random share of the
+edges of all phases together is removed and has to be found again. It returns the same
+:class:`Window`, so the methods, features and training are exactly those above.
 """
 
 from __future__ import annotations
@@ -86,6 +90,17 @@ def window(phases: Sequence[nx.Graph], t: int) -> Window:
 
 def windows(phases: Sequence[nx.Graph], ts: Sequence[int] = WINDOWS) -> list[Window]:
     return [window(phases, t) for t in ts]
+
+
+def hidden(phases: Sequence[nx.Graph], share: float, seed: int) -> Window:
+    """All phases together without a random ``share`` of the contacts, which are the positives."""
+    train = _relabel(union(phases), len(phases))
+    nx.set_edge_attributes(train, True, "recorded")
+    edges = sorted(pair(a, b) for a, b in train.edges)
+    chosen = np.random.default_rng(seed).choice(len(edges), int(share * len(edges)), replace=False)
+    removed = frozenset(edges[i] for i in chosen)
+    train.remove_edges_from(removed)
+    return Window(len(phases), train, removed, 0)
 
 
 def features(graph: nx.Graph, pairs: Sequence[Pair]) -> pd.DataFrame:

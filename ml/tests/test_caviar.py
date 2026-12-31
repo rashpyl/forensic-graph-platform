@@ -76,3 +76,17 @@ def test_lr_scores_do_not_depend_on_the_next_phase():
     assert len(merged) == len(blind) == len(table)
     assert (merged["lr"] > 0).sum() > 100
     assert np.array_equal(merged["lr"], merged["lr_blind"])
+
+
+def test_hidden_contacts_are_removed_from_the_graph():
+    whole = caviar.union(PHASES)
+    w = caviar_eval.hidden(PHASES, 0.5, seed=4)
+    assert len(w.positives) == whole.number_of_edges() // 2
+    assert w.train.number_of_edges() + len(w.positives) == whole.number_of_edges()
+    assert set(w.train) == {f"t3:{n}" for n in whole}  # actors stay, also without contacts
+    assert all(not w.train.has_edge(*p) for p in w.positives)
+    assert w.positives == caviar_eval.hidden(PHASES, 0.5, seed=4).positives
+    table, _ = caviar_eval.pair_table(w, seed=4)
+    negatives = set(zip(*(table.loc[table["kind"] == "random", c] for c in ("person_a", "person_b"))))
+    assert not negatives & w.positives
+    assert all(not whole.has_edge(int(a[3:]), int(b[3:])) for a, b in negatives)

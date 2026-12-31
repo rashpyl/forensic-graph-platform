@@ -36,6 +36,9 @@ associations recorded by analysts (`person_associations`). Two tasks:
   than t+1 are negatives of window t. Methods: CN, AA, Jaccard, PA and a *reduced* logistic
   regression (structural features and call counts only: CAVIAR has no roles, places
   or times, and co-occurrence does not apply).
+- **CAVIAR hidden contacts.** All phases merged into one graph, a random 30 % or 50 % of
+  the contacts removed (20 runs each), positives = the removed contacts, negatives = all
+  pairs without a contact. Same methods and settings as for the future links.
 - Only pairs whose two persons are in the training graph are evaluated. The number of
   pairs left out this way is reported.
 - Recorded associations are the observed graph, never test labels. Noise associations
@@ -72,6 +75,7 @@ reproduce all of it, run in this order:
 .venv/bin/python experiments/tune_node2vec.py     # p, q of Node2Vec on fg_bench_1k (dev set), ~1 min
 .venv/bin/python experiments/run_all.py           # main results, CAVIAR
 .venv/bin/python experiments/sensitivity.py       # recorded share, structure vs CAVIAR
+.venv/bin/python experiments/caviar_hidden.py     # hidden contacts on CAVIAR, ~20 s
 .venv/bin/python experiments/officers.py          # with / without officers (hubs), ~2.5 min
 .venv/bin/python experiments/figures.py           # docs/ml/figures/*.png
 ```
@@ -195,6 +199,14 @@ links. The model learns from the history of all cases (`fgml/forecast/`):
 .venv/bin/python -m experiments.forecast                     # about 1 min
 .venv/bin/python -m experiments.forecast --links all
 ```
+
+How the run time grows (generator with `--event-chains`, seed 42, both jobs, virtual
+machine with two cores, 30.12.2026):
+
+| Events | Candidate pairs | Suggestions | Forecast | Whole command | Peak memory |
+|---:|---:|---:|---:|---:|---:|
+| 11 459 (`--events 10000`) | 221 434 | 9.6 s | 2.7 s | 14.5 s | 0.4 GB |
+| 57 344 (`--events 50000`) | 1 961 590 | 129.3 s | 14.1 s | 144.7 s | 2.4 GB |
 
 **Check forward in time** (`experiments/forecast.py`): trained on everything up to a cut-off,
 checked on what follows, for cut-offs at 50, 60, 70, 80 and 90 % of the two years, seeds
@@ -329,6 +341,7 @@ fgml/structure.py        size, degrees, clustering, components of a person graph
 fgml/embeddings.py       Node2Vec walks, skip-gram vectors, Node2Vec + LR
 experiments/run_all.py   all experiments -> results/*.csv
 experiments/sensitivity.py  recorded share 0.7 / 0.5 / 0.3 / 0.1, structure vs CAVIAR
+experiments/caviar_hidden.py  hidden contacts on CAVIAR -> results/caviar_hidden.csv
 experiments/officers.py     the same data with and without officers
 experiments/tune_node2vec.py  p and q of Node2Vec on the development set
 experiments/figures.py      figures of the report

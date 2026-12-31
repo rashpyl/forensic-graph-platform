@@ -355,6 +355,34 @@ variant, call counts.
   given person, PA puts the central figure first. Its global AP is low because the top
   of a global list is filled with hub–hub pairs.
 
+### 8.1 Hidden contacts (added 2026-12-30)
+
+`experiments/caviar_hidden.py`, `results/caviar_hidden.csv`. All 11 phases together (107
+persons, 214 contacts); a random 30 % (64) or 50 % (107) of the contacts is removed and
+ranked against the 5 457 pairs without a contact. Mean AP of 20 runs, minimum and maximum
+in brackets:
+
+| Method | 30 % removed | 50 % removed |
+|---|---|---|
+| random ranking | 0.013 [0.010–0.017] | 0.021 [0.017–0.025] |
+| CN | 0.100 [0.053–0.184] | 0.073 [0.036–0.114] |
+| AA | 0.178 [0.110–0.262] | 0.131 [0.071–0.168] |
+| Jaccard | 0.016 [0.014–0.019] | 0.026 [0.021–0.032] |
+| PA | 0.186 [0.116–0.228] | 0.179 [0.089–0.254] |
+| LR | 0.219 [0.148–0.272] | 0.170 [0.080–0.248] |
+| LR (no calls) | 0.211 [0.136–0.285] | 0.176 [0.083–0.254] |
+| Node2Vec + LR | 0.051 [0.028–0.101] | 0.059 [0.039–0.092] |
+
+* Only 57 % (30 % removed) and 39 % (50 %) of the removed contacts still have a common
+  contact; the others are not candidates and cannot be found by any of the methods.
+* LR is better than AA in 17 and 19 of 20 runs, Node2Vec worse than AA in all 40.
+* PA is as good as AA or better (13 and 20 of 20 runs): contacts are removed at random,
+  and most contacts of this network belong to a few central figures. It is not used in
+  the application for the reasons in §10, point 5.
+* The runs share one network, so the brackets show the effect of the choice of the
+  removed contacts, not the uncertainty for other networks. Contacts that people hide
+  on purpose are not a random sample either.
+
 ## 9. Node2Vec
 
 Node2Vec + LR is the weakest method except PA on co-occurrence graphs: AP 0.590
