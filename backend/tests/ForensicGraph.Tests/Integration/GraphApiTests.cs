@@ -18,7 +18,7 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
     }
 
     [SkippableFact]
-    public async Task Neighborhood_grows_with_depth_and_survives_a_cycle()
+    public async Task Neighborhood_grows_with_depth_without_walking_back()
     {
         Skip.IfNot(SecurityApiFactory.IsConfigured, "FG_TEST_POSTGRES not set");
         var g = await CreateGraphAsync();
@@ -124,7 +124,9 @@ public sealed class GraphApiTests : IClassFixture<SecurityIntegrationTests.Sessi
         await PostOkAsync($"/api/events/{first}/persons", new { personId = anna, role = "witness" });
         await PostOkAsync($"/api/events/{second}/persons", new { personId = anna, role = "suspect" });
         await PostOkAsync($"/api/events/{second}/links", new { toEventId = third, note = "Same car" });
-        await PostOkAsync($"/api/events/{third}/links", new { toEventId = second });
+        // The same link the other way round is refused, so the graph has one edge per pair.
+        var reverse = await _s.Analyst.PostAsync($"/api/events/{third}/links", new { toEventId = second });
+        Assert.Equal(HttpStatusCode.Conflict, reverse.StatusCode);
         await PostOkAsync($"/api/persons/{anna}/associations", new { otherPersonId = petr, type = "accomplice", confidence = 4 });
 
         return new Graph($"event:{first}", $"event:{second}", $"event:{third}",

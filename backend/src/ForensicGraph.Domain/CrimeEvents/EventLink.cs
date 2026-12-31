@@ -2,8 +2,9 @@ namespace ForensicGraph.Domain.CrimeEvents;
 
 /// <summary>
 /// A manual, investigator-created connection between two crime events.
-/// Directed: <see cref="FromEventId"/> → <see cref="ToEventId"/>. The pair
-/// is unique; a self-link (same source and target) is not permitted.
+/// The link is undirected: <see cref="FromEventId"/> is only the event it was created
+/// from, and the order has no meaning. A pair is linked at most once in either order
+/// (checked by CrimeEventService); a self-link is not permitted.
 /// </summary>
 public sealed class EventLink
 {

@@ -276,6 +276,10 @@ update changes only the type, confidence and note via
 entry's `EntityId` is `"{personAId}/{personBId}"`; `AuditLogReader` finds it
 when filtering by either person's id.
 
+`event_links` is undirected too: `from_event_id` is only the event the link was
+created from. `CrimeEventService` refuses a second link of the same pair in either
+order (409); the database itself does not enforce it.
+
 ### 3.9 Graph
 The graph is not stored separately; it is read from the existing tables.
 
@@ -637,6 +641,9 @@ means all types.
 ### 4.5 Formatting
 - Dates displayed in the UI use the `useDateTime` composable which
   formats to European `dd.MM.yyyy HH:mm` in local time.
+- Dates are entered with `DateInput.vue`, not `<input type="date">`: the native field
+  follows the language of the browser (month first in an American one). Its model is an
+  ISO day; the native input is only used for the calendar.
 - Datetimes sent to the API are converted local → ISO-8601 UTC by the
   same composable. Never `.toISOString()` a naïve string.
 - Severity 1–5 maps to a fixed green→red palette in `useSeverity`.

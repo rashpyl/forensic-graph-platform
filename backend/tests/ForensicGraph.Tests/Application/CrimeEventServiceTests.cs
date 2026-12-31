@@ -332,6 +332,19 @@ public class CrimeEventServiceTests
             () => service.LinkEventAsync(e1.Id, e2.Id, null, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task LinkEventAsync_throws_Conflict_on_duplicate_in_reverse_order()
+    {
+        var (service, repo, _, _) = BuildService();
+        var e1 = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+        var e2 = await service.CreateAsync(ValidWrite(), CancellationToken.None);
+        await service.LinkEventAsync(e1.Id, e2.Id, null, CancellationToken.None);
+
+        await Assert.ThrowsAsync<ConflictException>(
+            () => service.LinkEventAsync(e2.Id, e1.Id, null, CancellationToken.None));
+        Assert.Single(repo.Links);
+    }
+
     // ---- UnlinkEventAsync -------------------------------------------------
 
     [Fact]

@@ -226,11 +226,14 @@ public sealed class CrimeEventService
             throw new NotFoundException(nameof(CrimeEvent), toEventId);
         }
 
-        var alreadyLinked = fromEntity.OutgoingLinks.Any(l => l.ToEventId == toEventId);
+        // A link has no direction for the user, so B–A is the same link as A–B.
+        var incomingLinks = await _repository.GetIncomingLinksAsync(fromEventId, cancellationToken);
+        var alreadyLinked = fromEntity.OutgoingLinks.Any(l => l.ToEventId == toEventId)
+            || incomingLinks.Any(l => l.FromEventId == toEventId);
         if (alreadyLinked)
         {
             throw new ConflictException(
-                $"Event '{fromEventId}' is already linked to '{toEventId}'.");
+                $"Events '{fromEventId}' and '{toEventId}' are already linked.");
         }
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
