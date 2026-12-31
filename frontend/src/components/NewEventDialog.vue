@@ -6,7 +6,8 @@ import { useEventsStore } from '@/stores/events'
 import { useUiStore } from '@/stores/ui'
 import { eventsApi } from '@/services/eventsApi'
 import { formatApiError, isConflict } from '@/services/apiError'
-import { localDateTimeToUtcIso } from '@/composables/useDateTime'
+import DateInput from '@/components/DateInput.vue'
+import { localDateTimeToUtcIso, parseTime24 } from '@/composables/useDateTime'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
 import type { CrimeEventDto, CrimeEventWriteDto, EventType } from '@/types/api'
@@ -33,7 +34,8 @@ const title = ref('')
 const eventType = ref<EventType | ''>('')
 const description = ref('')
 const address = ref('')
-const occurredAtLocal = ref('')
+const occurredDay = ref('')
+const occurredTime = ref('')
 const severity = ref(3)
 const latitude = ref('')
 const longitude = ref('')
@@ -55,7 +57,7 @@ function resetForm() {
   eventType.value = ''
   description.value = ''
   address.value = ''
-  occurredAtLocal.value = toLocalInputValue(new Date())
+  setOccurredAt(new Date())
   severity.value = 3
   latitude.value = ''
   longitude.value = ''
@@ -70,16 +72,17 @@ function fillFrom(event: CrimeEventDto) {
   eventType.value = event.eventType
   description.value = event.description ?? ''
   address.value = event.address ?? ''
-  occurredAtLocal.value = toLocalInputValue(new Date(event.occurredAt))
+  setOccurredAt(new Date(event.occurredAt))
   severity.value = event.severity
   latitude.value = typeof event.latitude === 'number' ? String(event.latitude) : ''
   longitude.value = typeof event.longitude === 'number' ? String(event.longitude) : ''
   version.value = event.version
 }
 
-function toLocalInputValue(d: Date): string {
+function setOccurredAt(d: Date): void {
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  occurredDay.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  occurredTime.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 watch(isNewEventDialogOpen, (open) => {
@@ -109,9 +112,10 @@ async function submit() {
   error.value = null
   conflict.value = false
 
-  const occurredIso = localDateTimeToUtcIso(occurredAtLocal.value)
+  const time = parseTime24(occurredTime.value)
+  const occurredIso = occurredDay.value && time ? localDateTimeToUtcIso(`${occurredDay.value}T${time}`) : null
   if (!occurredIso) {
-    error.value = 'Please provide the date and time the event occurred.'
+    error.value = 'Please provide the date (dd.mm.yyyy) and the time (hh:mm, 24 hours) the event occurred.'
     return
   }
   if (!title.value.trim()) {
@@ -258,15 +262,24 @@ async function loadLatest() {
           </label>
         </div>
 
-        <div class="field-row">
-          <label class="field">
+        <div class="field-row occurred-row">
+          <div class="field" role="group" aria-label="Occurred at">
             <span class="field-label">Occurred at *</span>
-            <input
-              v-model="occurredAtLocal"
-              type="datetime-local"
-              required
-            />
-          </label>
+            <div class="occurred">
+              <DateInput v-model="occurredDay" class="occurred-day" aria-label="Date the event occurred" required />
+              <input
+                v-model="occurredTime"
+                class="occurred-time"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="hh:mm"
+                maxlength="5"
+                aria-label="Time the event occurred, 24 hours"
+                required
+              />
+            </div>
+          </div>
 
           <label class="field">
             <span class="field-label">Severity</span>
@@ -375,6 +388,7 @@ async function loadLatest() {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0; /* two fields in a row must not run out of the dialog */
   position: relative;
 }
 
@@ -410,6 +424,12 @@ async function loadLatest() {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+.occurred-row { grid-template-columns: 3fr 2fr; }
+.occurred { display: flex; gap: 8px; }
+.occurred-day { flex: 1; font-size: 0.9rem; }
+.occurred-day :deep(input[type='text']) { padding: 8px 0 8px 10px; border: none; background: transparent; }
+.occurred .occurred-time { width: 5em; text-align: center; }
 
 .severity-swatch {
   position: absolute;

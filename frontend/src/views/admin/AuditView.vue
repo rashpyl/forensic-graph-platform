@@ -49,9 +49,13 @@ function parseChanges(raw: string): Change[] {
   }
 }
 
+/** Date values of the log, e.g. when an event occurred; shown like every other time. */
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+
 function show(value: unknown): string {
   if (value === null || value === undefined) return '—'
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—'
+  if (typeof value === 'string' && ISO_DATE_TIME.test(value)) return formatDateTimeEU(value)
   return String(value)
 }
 

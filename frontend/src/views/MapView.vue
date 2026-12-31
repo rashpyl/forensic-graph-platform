@@ -16,6 +16,7 @@ import { formatApiError } from '@/services/apiError'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { eventTypes, labelForEventType } from '@/composables/useEventType'
 import type { EventType, MapPointDto } from '@/types/api'
+import DateInput from '@/components/DateInput.vue'
 import NewEventDialog from '@/components/NewEventDialog.vue'
 import EventDetailPanel from '@/components/EventDetailPanel.vue'
 
@@ -423,8 +424,8 @@ onBeforeUnmount(() => {
         <button v-if="mapFrom || mapTo" class="clear-link" @click="clearPeriod">All time</button>
       </div>
       <div class="period">
-        <label>From <input v-model.lazy="mapFrom" type="date" /></label>
-        <label>To <input v-model.lazy="mapTo" type="date" /></label>
+        <label>From <DateInput v-model="mapFrom" lazy /></label>
+        <label>To <DateInput v-model="mapTo" lazy /></label>
       </div>
       <div v-if="isPeriodReversed" class="period-error">The period ends before it starts.</div>
       <div class="legend-title">Event type</div>
@@ -604,16 +605,7 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
 }
 
-.period input {
-  width: 100%;
-  padding: 3px 6px;
-  border: 1px solid #2d3148;
-  border-radius: 6px;
-  background: #1a1d27;
-  color: #e2e8f0;
-  color-scheme: dark;
-  font: inherit;
-}
+.period .date-input { width: 100%; }
 
 .period-error {
   margin: -4px 0 8px;

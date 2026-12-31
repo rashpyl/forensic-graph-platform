@@ -8,6 +8,7 @@ import { labelForEventType } from '@/composables/useEventType'
 import { colorForSeverity, labelForSeverity } from '@/composables/useSeverity'
 import { useUiStore } from '@/stores/ui'
 import BarChart from '@/components/BarChart.vue'
+import DateInput from '@/components/DateInput.vue'
 import type { HotspotDto, StatisticsDto } from '@/types/api'
 
 /**
@@ -96,8 +97,8 @@ function openPlace(h: HotspotDto): void {
     <header class="page-header">
       <h1>Statistics</h1>
       <form class="period" @submit.prevent="load">
-        <label>From <input v-model="fromDate" type="date" /></label>
-        <label>To <input v-model="toDate" type="date" /></label>
+        <label>From <DateInput v-model="fromDate" /></label>
+        <label>To <DateInput v-model="toDate" /></label>
         <button class="btn primary" type="submit" :disabled="isLoading">Apply</button>
         <button v-if="fromDate || toDate" class="btn ghost" type="button" @click="resetPeriod">All time</button>
       </form>
@@ -246,15 +247,6 @@ function openPlace(h: HotspotDto): void {
 .page-header h1 { font-size: 1.4rem; color: #f1f5f9; font-weight: 600; }
 .period { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: #94a3b8; }
 .period label { display: flex; align-items: center; gap: 6px; }
-.period input {
-  background: #0f1117;
-  border: 1px solid #2d3148;
-  color: #e2e8f0;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font: inherit;
-  color-scheme: dark;
-}
 .btn {
   padding: 6px 12px;
   border-radius: 6px;

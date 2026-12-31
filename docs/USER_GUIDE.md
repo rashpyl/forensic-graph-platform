@@ -583,6 +583,9 @@ inserts the demo data automatically.
   browser's local time in the European `dd.mm.yyyy HH:mm` format.
   If your machine's time zone is misconfigured, the display will be
   off — fix it in your OS settings.
+- Dates are typed the same way, day first, whatever the language of the browser:
+  `05.03.2026` (also `5.3.2026` or `5/3/2026`), times as `hh:mm` with 24 hours. The
+  button in a date field opens the calendar.
 
 **"I created an event but the pin is in the wrong spot."**
 - Open the event, click **✎ Edit** and correct the latitude and longitude.
